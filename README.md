@@ -148,10 +148,17 @@ Migrations run automatically on every deploy (`prisma migrate deploy` in `deploy
 string from the Container App secret and opens a firewall rule for the runner only while it runs.
 To migrate manually from this machine, run `scripts\azure\migrate-prod.ps1`.
 
+### Health check
+
+`GET /api/health` is public and returns `200 {"status":"ok","database":"up","commit":"<sha>",...}` when the app and
+database are reachable, or `503 {"status":"degraded"}` when the database is down. The container app's liveness and
+readiness probes call it, and the image carries the deployed commit SHA (`GIT_SHA` build arg).
+
 ### CI/CD (GitHub Actions)
 
 `.github/workflows/deploy.yml` runs after the `CI` workflow succeeds on `main` (or manually). It builds the image in
-ACR, tags it with the commit SHA, and updates `ca-mabel`. Login uses GitHub OIDC with no stored password or secret:
+ACR, tags it with the commit SHA, and updates `ca-mabel`. It then polls `/api/health` and fails the job unless the new
+commit is serving with the database up. A final non-blocking step warns if the public domain does not answer. Login uses GitHub OIDC with no stored password or secret:
 the managed identity `id-github-deploy` has a federated credential for `repo:DarkerMinecraft/Kiroween2026:ref:refs/heads/main`
 and Contributor on `rg-mabel`. The repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
 `AZURE_SUBSCRIPTION_ID` hold the (non-secret) identifiers. Runtime env vars are not part of the pipeline; use `push-env`.

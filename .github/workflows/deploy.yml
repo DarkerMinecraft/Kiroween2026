@@ -88,6 +88,7 @@ jobs:
             --image "$IMAGE:${{ github.sha }}" \
             --image "$IMAGE:latest" \
             --build-arg NEXT_PUBLIC_BETTER_AUTH_URL="$APP_URL" \
+            --build-arg GIT_SHA="${{ github.sha }}" \
             .
 
       - name: Roll out new revision
@@ -98,7 +99,42 @@ jobs:
             --image "$REGISTRY.azurecr.io/$IMAGE:${{ github.sha }}" \
             --output none
 
-      - name: Show app URL
+      - name: Verify deployment is online
+        # Fails the job unless the new commit is serving and /api/health reports
+        # the database is up. Uses the always-resolvable Azure hostname.
         run: |
           fqdn=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --query properties.configuration.ingress.fqdn -o tsv)
-          echo "Deployed ${{ github.sha }} to https://$fqdn ($APP_URL once DNS is set)" >> "$GITHUB_STEP_SUMMARY"
+          url="https://$fqdn/api/health"
+          echo "Checking $url for commit ${{ github.sha }}"
+
+          for attempt in $(seq 1 30); do
+            code=$(curl -s -o health.json -w '%{http_code}' --max-time 15 "$url" || true)
+            if [ "$code" = "200" ] && grep -q "\"commit\":\"${{ github.sha }}\"" health.json; then
+              echo "Healthy after $attempt attempt(s):"; cat health.json; echo
+              {
+                echo "### Deployed"
+                echo "- Commit: \`${{ github.sha }}\`"
+                echo "- Azure URL: https://$fqdn"
+                echo "- Health: $(cat health.json)"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $code, waiting for the new revision..."
+            sleep 10
+          done
+
+          echo "::error::Deployment did not become healthy. Last response:"; cat health.json || true
+          az containerapp logs show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --tail 50 --format text || true
+          exit 1
+
+      - name: Check public domain
+        # Informational: the custom domain depends on Cloudflare DNS, so a failure
+        # here warns instead of failing a deploy that is healthy on Azure.
+        continue-on-error: true
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$APP_URL/api/health" || true)
+          if [ "$code" = "200" ]; then
+            echo "$APP_URL/api/health -> 200"
+          else
+            echo "::warning::$APP_URL/api/health returned HTTP $code (check DNS and Cloudflare)."
+          fi
