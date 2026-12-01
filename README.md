@@ -129,6 +129,25 @@ az containerapp hostname add -g rg-mabel -n ca-mabel --hostname mabel.darkermine
 az containerapp hostname bind -g rg-mabel -n ca-mabel --hostname mabel.darkermine.dev --environment cae-mabel --certificate darkermine-origin
 ```
 
+### Production database
+
+Production uses its own Azure Database for PostgreSQL Flexible Server, separate from the Neon dev database.
+
+| Setting | Value |
+| --- | --- |
+| Server | `mabel-pg-prod` (Central US, Burstable B1ms, PostgreSQL 16) |
+| Database | `mabel` |
+| Admin user | `mabeladmin` |
+| Access | Public endpoint, TLS required, firewall allows Azure services only |
+
+Connection strings and production keys live in the gitignored `.env.production`, which `push-env` applies on top of `.env`
+(`DATABASE_URL`, `DATABASE_URL_POOLED`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, and the public URLs).
+`DATABASE_URL_POOLED` must be overridden too, because the app prefers it over `DATABASE_URL`.
+
+Migrations run automatically on every deploy (`prisma migrate deploy` in `deploy.yml`). The workflow reads the connection
+string from the Container App secret and opens a firewall rule for the runner only while it runs.
+To migrate manually from this machine, run `scripts\azure\migrate-prod.ps1`.
+
 ### CI/CD (GitHub Actions)
 
 `.github/workflows/deploy.yml` runs after the `CI` workflow succeeds on `main` (or manually). It builds the image in

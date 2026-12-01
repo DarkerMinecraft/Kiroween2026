@@ -49,6 +49,36 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        # The Prisma CLI (a devDependency) runs the migrations.
+        run: npm ci
+
+      - name: Apply Prisma migrations
+        # The connection string is read from the Container App's own secret, so the
+        # database password is never stored in GitHub. The runner's IP is allowed
+        # through the PostgreSQL firewall only for the duration of this step.
+        env:
+          PG_SERVER: mabel-pg-prod
+        run: |
+          set -euo pipefail
+          DATABASE_URL="$(az containerapp secret show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --secret-name database-url --query value -o tsv)"
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+
+          RUNNER_IP="$(curl -fsS https://api.ipify.org)"
+          az postgres flexible-server firewall-rule create -g "$RESOURCE_GROUP" -s "$PG_SERVER" \
+            -n "gha-${{ github.run_id }}" --start-ip-address "$RUNNER_IP" --end-ip-address "$RUNNER_IP" -o none
+          trap 'az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$PG_SERVER" -n "gha-${{ github.run_id }}" --yes -o none' EXIT
+
+          sleep 20  # firewall rules take a moment to apply
+          npx prisma migrate deploy --config prisma7.config.ts
+
       - name: Build image in ACR
         # NEXT_PUBLIC_* values are inlined at build time, hence the build arg.
         run: |

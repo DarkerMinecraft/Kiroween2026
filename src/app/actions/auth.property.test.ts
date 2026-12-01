@@ -55,10 +55,15 @@ vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
 // `next/headers` is only used by `resolvePostAuthPath`; stub it so the action
-// can run outside a request scope.
-vi.mock("next/headers", () => ({ headers: vi.fn(async () => new Headers()) }));
+// can run outside a request scope. `cookies()` backs the role-hint cookie the
+// action sets/clears, so it needs `set` and `delete` no-ops.
+vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers()),
+  cookies: vi.fn(async () => ({ set: vi.fn(), delete: vi.fn() })),
+}));
 
 // Imported after the mocks are registered so the module picks up the mocks.
+import { DEFAULT_DASHBOARD_PATH } from "@/lib/role-routing";
 import {
   createSeniorProfile,
   registerCaregiver,
@@ -479,7 +484,7 @@ describe("Property 2e: resolvePostAuthPath role resolution is preserved (Req 3.5
     prismaMock.partnerProfile.findUnique.mockResolvedValue(null);
   };
 
-  it("maps each role profile to its dashboard path and no-profile to '/'", async () => {
+  it("maps each role profile to its dashboard path and no-profile to the default path", async () => {
     const roleArb = fc.constantFrom<"caregiver" | "senior" | "partner" | "none">(
       "caregiver",
       "senior",
@@ -507,7 +512,7 @@ describe("Property 2e: resolvePostAuthPath role resolution is preserved (Req 3.5
               ? "/senior"
               : role === "partner"
                 ? "/partner"
-                : "/";
+                : DEFAULT_DASHBOARD_PATH;
 
         expect(await resolvePostAuthPath()).toBe(expected);
       }),
@@ -515,11 +520,11 @@ describe("Property 2e: resolvePostAuthPath role resolution is preserved (Req 3.5
     );
   });
 
-  it("returns '/' when there is no session", async () => {
+  it("returns the default dashboard path when there is no session", async () => {
     vi.clearAllMocks();
     authMock.api.getSession.mockResolvedValue(null);
 
-    expect(await resolvePostAuthPath()).toBe("/");
+    expect(await resolvePostAuthPath()).toBe(DEFAULT_DASHBOARD_PATH);
     expect(prismaMock.caregiverProfile.findUnique).not.toHaveBeenCalled();
   });
 });
