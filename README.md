@@ -73,6 +73,70 @@ The badge above reflects the latest [CI run](https://github.com/DarkerMinecraft/
 - `prisma/schema.prisma` — database schema: Better Auth models (`user`, `session`, `account`, `verification`) plus the Senior Call Shield application models (`caregiver_profile`, `senior_profile`, `partner_profile`, `care_link`, `protection_number`, `known_contact`, `consent_record`, `call_record`, `call_report`, `billing_account`, `subscription`, `partner_membership`, `processed_webhook_event`, `retention_config`).
 - `prisma7.config.ts` — Prisma 7 config (loads `.env` via dotenv).
 
+## Deployment (Azure Container Apps)
+
+The app runs on Azure Container Apps at `https://mabel.darkermine.dev`.
+Next.js builds with `output: "standalone"` and the `Dockerfile` produces the image.
+
+| Resource | Name |
+| --- | --- |
+| Resource group | `rg-mabel` (eastus2) |
+| Container registry | `mabelkiroween` |
+| Container Apps environment | `cae-mabel` |
+| Container app | `ca-mabel` |
+
+Docker is not required locally. Build in ACR and roll out a new revision:
+
+```bash
+az acr build -r mabelkiroween -g rg-mabel -t mabel:latest --build-arg NEXT_PUBLIC_BETTER_AUTH_URL=https://mabel.darkermine.dev .
+az containerapp update -g rg-mabel -n ca-mabel --image mabelkiroween.azurecr.io/mabel:latest
+```
+
+Always pass `-g` explicitly. If `az acr build` crashes with a `charmap` error on Windows, add `--no-logs`.
+
+### Pushing `.env` to Azure
+
+`.env*` files are gitignored and excluded from the image. To send them to the app:
+
+```bat
+scripts\azure\push-env.bat [envfile ...]
+```
+
+```bash
+./scripts/azure/push-env.sh [envfile ...]
+```
+
+By default both read `.env`, then `.env.production` if present (later wins). Each value is stored as a Container App
+secret and exposed as an env var through `secretRef`. Localhost values of `BETTER_AUTH_URL`,
+`NEXT_PUBLIC_BETTER_AUTH_URL` and `APP_BASE_URL` are rewritten to the production URL.
+Each push creates a new revision. `NEXT_PUBLIC_*` values are baked in at build time, so changing them needs a rebuild.
+
+### Custom domain and SSL
+
+DNS is on Cloudflare. Add these records with the proxy off (DNS only):
+
+| Type | Name | Value |
+| --- | --- | --- |
+| CNAME | `mabel` | `ca-mabel.orangetree-76f9fee3.eastus2.azurecontainerapps.io` |
+| TXT | `asuid.mabel` | `07D6EE1009C51106FCE42F685AB4DBD178E2A4FF47DEE12CB6A859069CAC3132` |
+
+The proxy can be switched on once the domain is bound. SSL uses the Cloudflare Origin Certificate in
+`C:\Certs\darkermine-origin.*` (covers `*.darkermine.dev`, valid to 2041), uploaded to the environment as
+`darkermine-origin`. Set Cloudflare SSL/TLS mode to **Full (strict)**. Bind it:
+
+```bash
+az containerapp hostname add -g rg-mabel -n ca-mabel --hostname mabel.darkermine.dev
+az containerapp hostname bind -g rg-mabel -n ca-mabel --hostname mabel.darkermine.dev --environment cae-mabel --certificate darkermine-origin
+```
+
+### CI/CD (GitHub Actions)
+
+`.github/workflows/deploy.yml` runs after the `CI` workflow succeeds on `main` (or manually). It builds the image in
+ACR, tags it with the commit SHA, and updates `ca-mabel`. Login uses GitHub OIDC with no stored password or secret:
+the managed identity `id-github-deploy` has a federated credential for `repo:DarkerMinecraft/Kiroween2026:ref:refs/heads/main`
+and Contributor on `rg-mabel`. The repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
+`AZURE_SUBSCRIPTION_ID` hold the (non-secret) identifiers. Runtime env vars are not part of the pipeline; use `push-env`.
+
 ## Authentication
 
 Email/password sign-in is enabled out of the box, with the sign-in / sign-up form at `/login`. Sign-up registers a new Caregiver via the `registerCaregiver` server action — which creates the account **and** its `CaregiverProfile` in one step, so the account has a role — then signs in. After either sign-in or sign-up, the `resolvePostAuthPath` server action resolves the account's role on the server and routes it to the matching dashboard (`/caregiver`, `/senior`, or `/partner`), so no role is sent to a dashboard it would only be bounced out of. To add social providers, uncomment and fill in the `socialProviders` block in `src/lib/auth.ts`. Auth endpoints are served from `/api/auth/*`. The `nextCookies()` plugin is registered last in the Better Auth config so that `auth.api.*` calls made from Server Actions (such as `registerCaregiver`) can set the session cookie on the response — keep it last if you add more plugins.

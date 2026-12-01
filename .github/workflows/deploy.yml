@@ -1,0 +1,74 @@
+name: Deploy
+
+# Deploys to Azure Container Apps after CI succeeds on main. Authenticates to
+# Azure with GitHub OIDC (federated credential on the user-assigned managed
+# identity `id-github-deploy`), so no username, password or client secret is
+# stored in GitHub. Runtime env vars live on the Container App itself
+# (see scripts/azure/push-env.*), not in this workflow.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Never run two deployments at once; let a running one finish.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  id-token: write # request the OIDC token for azure/login
+  contents: read
+
+env:
+  RESOURCE_GROUP: rg-mabel
+  CONTAINER_APP: ca-mabel
+  REGISTRY: mabelkiroween
+  IMAGE: mabel
+  APP_URL: https://mabel.darkermine.dev
+
+jobs:
+  deploy:
+    name: Build image & roll out
+    runs-on: ubuntu-latest
+    # Manual runs always deploy; automatic runs only when CI passed.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # For workflow_run this is the commit CI verified; for manual runs the default ref.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build image in ACR
+        # NEXT_PUBLIC_* values are inlined at build time, hence the build arg.
+        run: |
+          az acr build \
+            --registry "$REGISTRY" \
+            --resource-group "$RESOURCE_GROUP" \
+            --image "$IMAGE:${{ github.sha }}" \
+            --image "$IMAGE:latest" \
+            --build-arg NEXT_PUBLIC_BETTER_AUTH_URL="$APP_URL" \
+            .
+
+      - name: Roll out new revision
+        run: |
+          az containerapp update \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "$CONTAINER_APP" \
+            --image "$REGISTRY.azurecr.io/$IMAGE:${{ github.sha }}" \
+            --output none
+
+      - name: Show app URL
+        run: |
+          fqdn=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --query properties.configuration.ingress.fqdn -o tsv)
+          echo "Deployed ${{ github.sha }} to https://$fqdn ($APP_URL once DNS is set)" >> "$GITHUB_STEP_SUMMARY"
