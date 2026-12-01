@@ -73,6 +73,8 @@ export const normalizeToE164 = (
   const trimmed = input.trim();
   if (trimmed.length === 0) return { ok: false };
   if (!hasOnlyAllowedCharacters(trimmed)) return { ok: false };
+  // E.164 allows at most 15 digits.
+  if (trimmed.replace(/\D/g, "").length > 15) return { ok: false };
 
   // E.164 allows at most 15 digits. libphonenumber-js does not reject longer
   // international input: it silently rewrites it into a different, shorter

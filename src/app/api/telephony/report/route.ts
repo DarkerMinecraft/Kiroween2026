@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { verifyWebhookToken } from "@/lib/webhook-auth";
 import {
   CALL_DISPOSITIONS,
   RISK_CATEGORIES,
@@ -11,11 +11,6 @@ import {
   isValidRiskScore,
   type RiskAssessment,
 } from "@/lib/screening";
-import {
-  buildForwardingInactiveSwml,
-  buildKnownContactConnectSwml,
-  type SwmlDocument,
-} from "@/lib/swml";
 
 /**
  * `/api/telephony/report` — the SignalWire AI `post_prompt_url` target.
@@ -30,10 +25,11 @@ import {
  *     (mapped to {@link RISK_CATEGORIES}), an integer score in 0..100, and the
  *     stated purpose.
  *  3. On screening timeout / no intent, records disposition `unscreened` and
- *     declines without a connect (Req 6.6).
+ *     stores nothing more (Req 6.6).
  *  4. Otherwise computes the Risk_Assessment, writes the Call_Record and
- *     Call_Report, and returns a follow-up connect SWML for Known/Allowed or a
- *     decline SWML for Spam/Fraud (Req 6.2, 6.4, 6.5, 7.1, 8.1).
+ *     Call_Report. The response is HTTP 200 with no SWML; connecting is done
+ *     by the Connect_Function, not this URL (Req 3.7, 17.4).
+ *  5. Requires a Senior id that matches a Senior, otherwise HTTP 400 (Req 17.3).
  *
  * Resilience: Call_Record creation is retried up to 3 times, falling back to a
  * minimal `recording_failure` record that preserves the caller number and the
@@ -61,19 +57,9 @@ interface ScreeningSummary {
   readonly reasonText: string;
   /** True when the agent timed out or obtained no caller intent (Req 6.6). */
   readonly timedOut: boolean;
+  /** Outcome reported by the post-prompt, when present. */
+  readonly outcome: "connected" | "message" | "spam" | "fraud" | null;
 }
-
-/** Validates the shared-secret `token` against `TELEPHONY_WEBHOOK_SECRET`. */
-const isValidToken = (token: string | null): boolean => {
-  const secret = process.env.TELEPHONY_WEBHOOK_SECRET;
-  if (!secret || !token) return false;
-
-  const tokenBytes = Buffer.from(token);
-  const secretBytes = Buffer.from(secret);
-  if (tokenBytes.length !== secretBytes.length) return false;
-
-  return timingSafeEqual(tokenBytes, secretBytes);
-};
 
 /** Parses the request body into a plain record, tolerating JSON or form posts. */
 const parseBody = async (request: Request): Promise<Record<string, unknown>> => {
@@ -207,6 +193,40 @@ const firstBoolean = (
   return false;
 };
 
+/** Placeholder answers the summary model gives for an absent field. */
+const EMPTY_ANSWERS = new Set(["", "none", "n/a", "na", "null", "unknown", "no message"]);
+
+/** Reads a string field, treating "none"-style answers as absent. */
+const meaningfulString = (
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): string | null => {
+  const value = firstString(record, keys);
+  return value && !EMPTY_ANSWERS.has(value.toLowerCase()) ? value : null;
+};
+
+/** Outcome the screener's post-prompt reports (see `SCREENING_POST_PROMPT_TEXT`). */
+type ScreeningOutcome = "connected" | "message" | "spam" | "fraud";
+
+/** Maps a free-text outcome label to a {@link ScreeningOutcome}, or null. */
+const toOutcome = (value: string | null): ScreeningOutcome | null => {
+  if (!value) return null;
+  const normalized = value.toLowerCase();
+  if (normalized.includes("fraud") || normalized.includes("scam")) return "fraud";
+  if (normalized.includes("spam")) return "spam";
+  if (normalized.includes("message")) return "message";
+  if (normalized.includes("connect")) return "connected";
+  return null;
+};
+
+/** Risk assessment implied by a post-prompt outcome when no explicit one is given. */
+const ASSESSMENT_FOR_OUTCOME: Record<ScreeningOutcome, { category: RiskCategory; score: number }> = {
+  connected: { category: RISK_CATEGORIES.allowed, score: 10 },
+  message: { category: RISK_CATEGORIES.allowed, score: 10 },
+  spam: { category: RISK_CATEGORIES.spam, score: 90 },
+  fraud: { category: RISK_CATEGORIES.fraud, score: 90 },
+};
+
 /** Distills the raw AI payload into a {@link ScreeningSummary}. */
 const summarize = (body: Record<string, unknown>): ScreeningSummary => {
   const result = extractResult(body);
@@ -215,21 +235,35 @@ const summarize = (body: Record<string, unknown>): ScreeningSummary => {
     firstBoolean(result, ["timed_out", "timedOut", "no_intent", "unscreened"]) ||
     firstBoolean(body, ["timed_out", "timedOut", "no_intent", "unscreened"]);
 
-  const category = toRiskCategory(
-    result.risk_category ?? result.category ?? result.riskCategory,
-  );
-  const score = toRiskScore(result.risk_score ?? result.score ?? result.riskScore);
+  const outcome = toOutcome(meaningfulString(result, ["outcome", "call_outcome", "disposition"]));
+  const implied = outcome ? ASSESSMENT_FOR_OUTCOME[outcome] : null;
+
+  const category =
+    toRiskCategory(result.risk_category ?? result.category ?? result.riskCategory) ??
+    implied?.category ??
+    null;
+  const score =
+    toRiskScore(result.risk_score ?? result.score ?? result.riskScore) ?? implied?.score ?? null;
 
   const statedPurpose =
-    firstString(result, ["stated_purpose", "purpose", "statedPurpose", "reason"]) ??
+    meaningfulString(result, ["stated_purpose", "purpose", "statedPurpose", "reason"]) ??
     UNDETERMINED_PURPOSE;
 
-  const reasonText =
-    firstString(result, ["reason_text", "reasonText", "explanation", "summary", "reason"]) ??
-    firstString(body, ["summary", "post_prompt"]) ??
-    "";
+  const callerName = meaningfulString(result, ["caller_name", "name", "callerName"]);
+  const message = meaningfulString(result, ["message", "message_left", "caller_message"]);
 
-  return { category, score, statedPurpose, reasonText, timedOut };
+  // The schema has no message column, so the message and outcome are kept in the report's reason text.
+  const reasonText = [
+    firstString(result, ["reason_text", "reasonText", "explanation", "summary", "reason"]) ??
+      firstString(body, ["summary", "post_prompt"]),
+    callerName ? `Caller: ${callerName}` : null,
+    message ? `Message: ${message}` : null,
+    outcome ? `Outcome: ${outcome}` : null,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join("\n");
+
+  return { category, score, statedPurpose, reasonText, timedOut, outcome };
 };
 
 /** Fields written to the Call_Record on creation. */
@@ -333,14 +367,34 @@ const writeCallReport = async (
   }
 };
 
-/** JSON response helper that returns a SWML document with a 200 status. */
-const swmlResponse = (document: SwmlDocument): NextResponse =>
-  NextResponse.json(document, { status: 200 });
+/**
+ * Links the Call_Session of this inbound call to the new Call_Record so the
+ * sidecar summary can find it. The report arrives after `connect_call`, so the
+ * session exists. No match, no `call` parameter or a database error is not an
+ * error for the report itself.
+ */
+const linkCallSession = async (
+  inboundCallId: string | null,
+  callRecordId: string,
+): Promise<void> => {
+  if (!inboundCallId) return;
+  try {
+    await prisma.callSession.updateMany({
+      where: { inboundCallId, callRecordId: null },
+      data: { callRecordId },
+    });
+  } catch {
+    // The Call_Record and Call_Report are already stored; the link is best effort.
+  }
+};
+
+/** The report endpoint only stores data; it never returns a SWML document (Req 17.4). */
+const storedResponse = (): NextResponse => NextResponse.json({ ok: true }, { status: 200 });
 
 export const POST = async (request: Request): Promise<NextResponse> => {
   const url = new URL(request.url);
 
-  if (!isValidToken(url.searchParams.get("token"))) {
+  if (!verifyWebhookToken(request)) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
@@ -356,17 +410,32 @@ export const POST = async (request: Request): Promise<NextResponse> => {
     return NextResponse.json({ error: "missing senior linkage" }, { status: 400 });
   }
 
+  // The Senior id must match a real Senior; otherwise store nothing (Req 17.3).
+  const senior = await prisma.seniorProfile.findUnique({
+    where: { id: seniorId },
+    select: { id: true },
+  });
+  if (!senior) {
+    return NextResponse.json({ error: "unknown senior" }, { status: 400 });
+  }
+
   const callerNumber =
     url.searchParams.get("from") ??
     (typeof body.from === "string" ? body.from : null) ??
     (typeof body.from_number === "string" ? body.from_number : null) ??
+    (typeof body.caller_id_number === "string" ? body.caller_id_number : null) ??
     "";
 
   // Start timestamp: honor a provided value, otherwise stamp receipt time.
   const startedAtRaw =
     url.searchParams.get("started_at") ??
     (typeof body.started_at === "string" ? body.started_at : null);
-  const startedAtParsed = startedAtRaw ? new Date(startedAtRaw) : null;
+  // SignalWire's own `call_start_date` is a Unix timestamp in microseconds.
+  const startedAtParsed = startedAtRaw
+    ? new Date(startedAtRaw)
+    : typeof body.call_start_date === "number" && body.call_start_date > 0
+      ? new Date(Math.round(body.call_start_date / 1000))
+      : null;
   const startedAt =
     startedAtParsed && !Number.isNaN(startedAtParsed.getTime())
       ? startedAtParsed
@@ -390,7 +459,7 @@ export const POST = async (request: Request): Promise<NextResponse> => {
       riskScore: summary.score,
       disposition: CALL_DISPOSITIONS.unscreened,
     });
-    return swmlResponse(buildForwardingInactiveSwml());
+    return storedResponse();
   }
 
   // Safe: the timeout guard above ensures category and score are present.
@@ -398,14 +467,18 @@ export const POST = async (request: Request): Promise<NextResponse> => {
     category: summary.category as RiskCategory,
     score: summary.score as number,
   };
-  const disposition = dispositionForRisk(riskAssessment);
+  // A message-only call was never put through to the Senior.
+  const disposition =
+    summary.outcome === "message"
+      ? CALL_DISPOSITIONS.notForwarded
+      : dispositionForRisk(riskAssessment);
 
   const callRecordId = await createCallRecordWithRetry({
     seniorId,
     callerNumber,
     startedAt,
     endedAt,
-    screeningOutcome: riskAssessment.category,
+    screeningOutcome: summary.outcome ?? riskAssessment.category,
     riskCategory: riskAssessment.category,
     riskScore: riskAssessment.score,
     disposition,
@@ -413,22 +486,11 @@ export const POST = async (request: Request): Promise<NextResponse> => {
 
   if (callRecordId) {
     await writeCallReport(callRecordId, summary, riskAssessment.category);
+    await linkCallSession(
+      url.searchParams.get("call") ?? (typeof body.call_id === "string" ? body.call_id : null),
+      callRecordId,
+    );
   }
 
-  // Known/Allowed -> connect to the Personal_Number; Spam/Fraud -> decline.
-  if (disposition === CALL_DISPOSITIONS.connected) {
-    const protectionNumber = await prisma.protectionNumber.findUnique({
-      where: { seniorId },
-      select: { personalNumber: true },
-    });
-
-    if (protectionNumber?.personalNumber) {
-      return swmlResponse(buildKnownContactConnectSwml(protectionNumber.personalNumber));
-    }
-
-    // No Personal_Number on file: cannot connect, so decline gracefully.
-    return swmlResponse(buildForwardingInactiveSwml());
-  }
-
-  return swmlResponse(buildForwardingInactiveSwml());
+  return storedResponse();
 };

@@ -50,6 +50,24 @@ export interface CallRecordView {
   readonly disposition: CallDisposition;
   /** The AI Call_Report for this call, when one is available (Req 9.3). */
   readonly report: CallReportView | null;
+  /** How the live Call_Session ended (CALL_OUTCOMES), or `null` when none (Req 14.6). */
+  readonly sessionOutcome: string | null;
+  /** Red-flag sentences surfaced during the live call, oldest first (Req 14.3). */
+  readonly flaggedEvents: readonly FlaggedEventView[];
+}
+
+/** A Flagged_Event linked to a Call_Record through its Call_Session (Req 14.3). */
+export interface FlaggedEventView {
+  readonly id: string;
+  readonly occurredAt: Date;
+  readonly redFlagSentence: string;
+  readonly riskScore: number | null;
+}
+
+/** A Blocked_Number row with the control to remove it (Req 2.1). */
+export interface BlockedNumberView {
+  readonly id: string;
+  readonly e164Number: string;
 }
 
 /** An AI Call_Report shown alongside its Call_Record (Req 9.3, 8.2). */
@@ -66,6 +84,10 @@ export interface KnownContactView {
   readonly id: string;
   readonly e164Number: string;
   readonly displayName: string | null;
+  /** Family_Contact flag (Req 12.1). */
+  readonly isFamily: boolean;
+  /** Primary_Family_Contact flag (Req 12.3). */
+  readonly isPrimary: boolean;
 }
 
 /** The Protection_Number provisioning status presented for the Senior (Req 9.8). */
@@ -89,6 +111,7 @@ export interface SeniorDetail {
   readonly senior: LinkedSenior;
   readonly callRecords: readonly CallRecordView[];
   readonly knownContacts: readonly KnownContactView[];
+  readonly blockedNumbers: readonly BlockedNumberView[];
   readonly protectionNumber: ProtectionNumberView;
   readonly subscription: SubscriptionView;
 }
@@ -193,7 +216,17 @@ export const loadSeniorDetail = async (
       },
       knownContacts: {
         orderBy: { createdAt: "asc" },
-        select: { id: true, e164Number: true, displayName: true },
+        select: {
+          id: true,
+          e164Number: true,
+          displayName: true,
+          isFamily: true,
+          isPrimary: true,
+        },
+      },
+      blockedNumbers: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, e164Number: true },
       },
       callRecords: {
         orderBy: { startedAt: "desc" },
@@ -213,6 +246,20 @@ export const loadSeniorDetail = async (
               riskCategory: true,
               reasonText: true,
               available: true,
+            },
+          },
+          callSession: {
+            select: {
+              outcome: true,
+              flaggedEvents: {
+                orderBy: { occurredAt: "asc" },
+                select: {
+                  id: true,
+                  occurredAt: true,
+                  redFlagSentence: true,
+                  riskScore: true,
+                },
+              },
             },
           },
         },
@@ -249,11 +296,24 @@ export const loadSeniorDetail = async (
             available: record.report.available,
           }
         : null,
+      sessionOutcome: record.callSession?.outcome ?? null,
+      flaggedEvents: (record.callSession?.flaggedEvents ?? []).map((event) => ({
+        id: event.id,
+        occurredAt: event.occurredAt,
+        redFlagSentence: event.redFlagSentence,
+        riskScore: event.riskScore ?? null,
+      })),
     })),
     knownContacts: senior.knownContacts.map((contact) => ({
       id: contact.id,
       e164Number: contact.e164Number,
       displayName: contact.displayName ?? null,
+      isFamily: contact.isFamily,
+      isPrimary: contact.isPrimary,
+    })),
+    blockedNumbers: senior.blockedNumbers.map((blocked) => ({
+      id: blocked.id,
+      e164Number: blocked.e164Number,
     })),
     protectionNumber: {
       provisioningState: senior.protectionNumber

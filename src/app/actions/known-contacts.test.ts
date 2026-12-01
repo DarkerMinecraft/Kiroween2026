@@ -30,10 +30,17 @@ const knownContact = {
   findUnique: vi.fn(),
   create: vi.fn(),
   deleteMany: vi.fn(),
+  updateMany: vi.fn(),
+  update: vi.fn(),
+  findFirst: vi.fn(),
 };
 
+const $transaction = vi.fn(async (fn: (tx: { knownContact: typeof knownContact }) => unknown) =>
+  fn({ knownContact }),
+);
+
 vi.mock("@/lib/prisma", () => ({
-  prisma: { knownContact },
+  prisma: { knownContact, $transaction },
 }));
 
 // `Prisma.PrismaClientKnownRequestError` is referenced by the action's
@@ -54,7 +61,8 @@ vi.mock("@/generated/prisma/client", () => ({
 }));
 
 // Import after mocks are registered so the action binds to the mocked modules.
-const { addKnownContact } = await import("./known-contacts");
+const { addKnownContact, removeKnownContact, setFamilyContact, setPrimaryContact } =
+  await import("./known-contacts");
 
 const CAREGIVER_ID = "user-caregiver-1";
 const SENIOR_ID = "senior-1";
@@ -66,6 +74,9 @@ beforeEach(() => {
   knownContact.findUnique.mockReset();
   knownContact.create.mockReset();
   knownContact.deleteMany.mockReset();
+  knownContact.updateMany.mockReset();
+  knownContact.update.mockReset();
+  knownContact.findFirst.mockReset();
 });
 
 afterEach(() => {
@@ -183,5 +194,107 @@ describe("addKnownContact", () => {
     expect(result).toMatchObject({ ok: false, field: "authorization" });
     expect(knownContact.findUnique).not.toHaveBeenCalled();
     expect(knownContact.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("family and primary flags (Req 12)", () => {
+  const input = { caregiverUserId: CAREGIVER_ID, seniorId: SENIOR_ID, contactId: "contact-1" };
+
+  it("marks a contact as family, scoped to the Senior (12.1)", async () => {
+    knownContact.updateMany.mockResolvedValue({ count: 1 });
+
+    const result = await setFamilyContact({ ...input, isFamily: true });
+
+    expect(result).toEqual({ ok: true });
+    expect(assertCareLink).toHaveBeenCalledWith(CAREGIVER_ID, SENIOR_ID);
+    expect(knownContact.updateMany).toHaveBeenCalledWith({
+      where: { id: "contact-1", seniorId: SENIOR_ID },
+      data: { isFamily: true },
+    });
+  });
+
+  it("unmarking family also clears the primary flag (12.2)", async () => {
+    knownContact.updateMany.mockResolvedValue({ count: 1 });
+
+    const result = await setFamilyContact({ ...input, isFamily: false });
+
+    expect(result).toEqual({ ok: true });
+    expect(knownContact.updateMany).toHaveBeenCalledWith({
+      where: { id: "contact-1", seniorId: SENIOR_ID },
+      data: { isFamily: false, isPrimary: false },
+    });
+  });
+
+  it("fails when the contact does not belong to the Senior", async () => {
+    knownContact.updateMany.mockResolvedValue({ count: 0 });
+
+    expect(await setFamilyContact({ ...input, isFamily: true })).toMatchObject({
+      ok: false,
+      field: "contactId",
+    });
+  });
+
+  it("sets primary: clears other primaries then sets this one in one transaction (12.3, 12.6)", async () => {
+    knownContact.findFirst.mockResolvedValue({ isFamily: true });
+    knownContact.updateMany.mockResolvedValue({ count: 1 });
+    knownContact.update.mockResolvedValue({});
+
+    const result = await setPrimaryContact(input);
+
+    expect(result).toEqual({ ok: true });
+    expect($transaction).toHaveBeenCalledTimes(1);
+    expect(knownContact.updateMany).toHaveBeenCalledWith({
+      where: { seniorId: SENIOR_ID, isPrimary: true },
+      data: { isPrimary: false },
+    });
+    expect(knownContact.update).toHaveBeenCalledWith({
+      where: { id: "contact-1" },
+      data: { isPrimary: true },
+    });
+    // Clearing must happen before setting so at most one primary remains.
+    expect(knownContact.updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      knownContact.update.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("rejects primary for a contact that is not family, writing nothing (12.4)", async () => {
+    knownContact.findFirst.mockResolvedValue({ isFamily: false });
+
+    const result = await setPrimaryContact(input);
+
+    expect(result).toMatchObject({ ok: false, field: "primary" });
+    expect(knownContact.updateMany).not.toHaveBeenCalled();
+    expect(knownContact.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects primary for an unknown contact", async () => {
+    knownContact.findFirst.mockResolvedValue(null);
+
+    expect(await setPrimaryContact(input)).toMatchObject({ ok: false, field: "contactId" });
+    expect(knownContact.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects every flag action without an active CareLink and changes nothing (12.5)", async () => {
+    assertCareLink.mockRejectedValue(new AuthorizationError("care_link_absent", "no link"));
+
+    expect(await setFamilyContact({ ...input, isFamily: true })).toMatchObject({
+      ok: false,
+      field: "authorization",
+    });
+    expect(await setPrimaryContact(input)).toMatchObject({ ok: false, field: "authorization" });
+    expect(knownContact.updateMany).not.toHaveBeenCalled();
+    expect(knownContact.update).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("deleting a contact removes its row, and with it the family and primary roles (12.7)", async () => {
+    knownContact.deleteMany.mockResolvedValue({ count: 1 });
+
+    const result = await removeKnownContact(input);
+
+    expect(result).toEqual({ ok: true });
+    expect(knownContact.deleteMany).toHaveBeenCalledWith({
+      where: { id: "contact-1", seniorId: SENIOR_ID },
+    });
   });
 });

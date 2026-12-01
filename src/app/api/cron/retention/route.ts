@@ -5,7 +5,10 @@ import { deleteExpiredCallRecords } from "@/lib/retention";
  *
  * A scheduled caller (e.g. a platform cron trigger) hits this route to sweep
  * Call_Records whose age exceeds the configured retention window
- * (RetentionConfig, 1..3650 days, default 365). See `src/lib/retention.ts` for
+ * (RetentionConfig, 1..3650 days, default 365). The sweep also removes the
+ * summaries (CallReport), Flagged_Events, Call_Sessions and the tool-call
+ * ledger for those calls (Requirement 14.7). No audio or full transcript is
+ * ever stored (Requirement 14.4, 14.5). See `src/lib/retention.ts` for
  * the pure decision logic; this file is only the HTTP shell.
  *
  * Access is gated by a shared secret from `CRON_SECRET`, supplied either as an
@@ -46,14 +49,23 @@ const handle = async (request: Request): Promise<Response> => {
     );
   }
 
-  const { retentionDays, cutoff, deletedCount } =
-    await deleteExpiredCallRecords();
+  const {
+    retentionDays,
+    cutoff,
+    deletedCount,
+    deletedFlaggedEvents,
+    deletedToolCalls,
+    deletedSessions,
+  } = await deleteExpiredCallRecords();
 
   return Response.json({
     ok: true,
     retentionDays,
     cutoff: cutoff.toISOString(),
     deletedCount,
+    deletedFlaggedEvents,
+    deletedToolCalls,
+    deletedSessions,
   });
 };
 

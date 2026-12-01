@@ -1,19 +1,23 @@
-import { timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
 
-import { CALL_DISPOSITIONS } from "@/lib/constants";
-import type { SubscriptionState } from "@/lib/constants";
-import { matchesKnownContact, normalizeToE164 } from "@/lib/phone";
+import {
+  SIGNALWIRE_SIGNATURE_HEADER,
+  verifySignalwireSignature,
+  verifyWebhookToken,
+} from "@/lib/webhook-auth";
+import { classifyCaller, CALLER_CLASSES } from "@/lib/call-classification";
+import { CALL_DISPOSITIONS, CALL_OUTCOMES } from "@/lib/constants";
+import { logError } from "@/lib/log-redaction";
 import type { DefaultRegion } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
-import { isForwardingActive } from "@/lib/screening";
-import type { SubscriptionStateInput } from "@/lib/screening";
+import { deriveSubscriptionState, isForwardingActive } from "@/lib/screening";
 import {
   buildForwardingInactiveSwml,
   buildKnownContactConnectSwml,
   buildUnknownCallerScreeningSwml,
   type SwmlDocument,
 } from "@/lib/swml";
+import { reportUrl, swaigWebhookUrl } from "@/lib/telephony-urls";
 
 /**
  * `/api/telephony/inbound` — the SWML entry point SignalWire fetches for every
@@ -61,45 +65,24 @@ const readString = (source: Record<string, unknown>, key: string): string | null
 };
 
 /**
- * Validates the shared-secret `token` query parameter against
- * `TELEPHONY_WEBHOOK_SECRET` using a length-safe constant-time comparison.
- * Returns `false` when the secret is unset or the token is absent or mismatched.
+ * Parses the raw inbound webhook body into an {@link InboundCall}, accepting
+ * JSON and `application/x-www-form-urlencoded` bodies and both the nested
+ * (`call.to`, `call.from_number`) and flat (`to`, `from`) field shapes
+ * SignalWire may send. Returns `null` when the body is not an object (Req 13.9).
  */
-const isValidToken = (provided: string | null): boolean => {
-  const expected = process.env.TELEPHONY_WEBHOOK_SECRET;
-  if (!expected || !provided) return false;
-
-  const expectedBuf = Buffer.from(expected);
-  const providedBuf = Buffer.from(provided);
-  if (expectedBuf.length !== providedBuf.length) return false;
-
-  return timingSafeEqual(expectedBuf, providedBuf);
-};
-
-/**
- * Parses the inbound webhook body into an {@link InboundCall}, accepting both
- * JSON and `application/x-www-form-urlencoded`/multipart bodies and both the
- * nested (`call.to`, `call.from_number`) and flat (`to`, `from`) field shapes
- * SignalWire may send.
- */
-const parseInboundCall = async (request: NextRequest): Promise<InboundCall> => {
-  const contentType = request.headers.get("content-type") ?? "";
-
-  let payload: Record<string, unknown> = {};
-  if (contentType.includes("application/json")) {
-    const parsed = await request.json().catch(() => null);
-    if (parsed && typeof parsed === "object") payload = parsed as Record<string, unknown>;
-  } else {
-    const form = await request.formData().catch(() => null);
-    if (form) {
-      for (const [key, value] of form.entries()) {
-        if (typeof value === "string") payload[key] = value;
-      }
-    } else {
-      // Fall back to JSON when the content type is unknown or missing.
-      const parsed = await request.json().catch(() => null);
-      if (parsed && typeof parsed === "object") payload = parsed as Record<string, unknown>;
+const parseInboundCall = (rawBody: string, contentType: string): InboundCall | null => {
+  let payload: Record<string, unknown>;
+  if (contentType.includes("application/json") || rawBody.trimStart().startsWith("{")) {
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+      payload = parsed as Record<string, unknown>;
+    } catch {
+      return null;
     }
+  } else {
+    if (rawBody.trim().length === 0) return null;
+    payload = Object.fromEntries(new URLSearchParams(rawBody).entries());
   }
 
   const call =
@@ -124,55 +107,60 @@ const parseInboundCall = async (request: NextRequest): Promise<InboundCall> => {
   return { to, from, callId };
 };
 
-/**
- * Derives the effective Subscription state for a Senior for the forwarding gate.
- *
- * Prefers the Senior's own Family_Plan Subscription; when the Senior is instead
- * actively enrolled under a Partner, uses that Partner's per-member Subscription
- * state. Returns `null` when neither exists.
- */
-const deriveSubscriptionState = (senior: {
-  subscription: { state: string } | null;
-  partnerMembership: { active: boolean; partner: { subscription: { state: string } | null } } | null;
-}): SubscriptionStateInput => {
-  const own = senior.subscription?.state;
-  if (own) return own as SubscriptionState;
+/** Builds the post-prompt URL from APP_BASE_URL (never from the request) with token, senior and call params. */
+const buildPostPromptUrl = (seniorId: string, callId: string | null): string =>
+  reportUrl(seniorId, callId);
 
-  const membership = senior.partnerMembership;
-  if (membership?.active) {
-    const partnerState = membership.partner.subscription?.state;
-    if (partnerState) return partnerState as SubscriptionState;
-  }
-
-  return null;
-};
-
-/** Builds the absolute post-prompt URL the AI screening summary is sent to. */
-const buildPostPromptUrl = (request: NextRequest, token: string, callId: string | null): string => {
-  const url = new URL("/api/telephony/report", request.nextUrl.origin);
-  url.searchParams.set("token", token);
-  if (callId) url.searchParams.set("call", callId);
-  return url.toString();
-};
+/** SWML that ends the call without dialing anyone (Blocked_Number, Req 1.4). */
+const buildBlockedSwml = (): SwmlDocument => ({
+  version: "1.0.0",
+  sections: { main: [{ hangup: {} }] },
+});
 
 export const POST = async (request: NextRequest): Promise<Response> => {
-  const token = request.nextUrl.searchParams.get("token");
-  if (!isValidToken(token)) {
-    return Response.json({ error: "Forbidden" }, { status: 403 });
+  if (!verifyWebhookToken(request)) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const call = await parseInboundCall(request);
+  const rawBody = await request.text().catch(() => "");
+
+  // Verify the SignalWire signature whenever the header is present (Req 13.7, 13.8).
+  if (
+    request.headers.has(SIGNALWIRE_SIGNATURE_HEADER) &&
+    !verifySignalwireSignature(request, rawBody)
+  ) {
+    return Response.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const call = parseInboundCall(rawBody, request.headers.get("content-type") ?? "");
+  if (!call) {
+    return Response.json({ error: "Bad Request" }, { status: 400 });
+  }
 
   // Without a dialed number we cannot resolve a Senior; end the call.
   if (!call.to) {
     return swmlResponse(buildForwardingInactiveSwml());
   }
 
+  try {
+    return await handleInboundCall(request, call);
+  } catch (error) {
+    // Database failure: answer, play a short notice, hang up (Req 19.2).
+    logError("inbound webhook failed", error);
+    return swmlResponse(buildForwardingInactiveSwml());
+  }
+};
+
+const handleInboundCall = async (
+  request: NextRequest,
+  call: InboundCall,
+): Promise<Response> => {
   const senior = await prisma.seniorProfile.findFirst({
-    where: { protectionNumber: { e164Number: call.to } },
+    where: { protectionNumber: { e164Number: call.to as string } },
     include: {
       protectionNumber: true,
       knownContacts: true,
+      blockedNumbers: true,
       consent: true,
       subscription: true,
       partnerMembership: { include: { partner: { include: { subscription: true } } } },
@@ -203,41 +191,54 @@ export const POST = async (request: NextRequest): Promise<Response> => {
     return swmlResponse(buildForwardingInactiveSwml());
   }
 
-  // Normalize the caller number; failure => treat as Unknown_Caller (Req 11.4).
+  // Classify: Blocked wins over Saved; failed normalization is Unknown (Req 1.5, 1.8).
   const defaultRegion = (process.env.DEFAULT_PHONE_REGION as DefaultRegion) || DEFAULT_REGION_FALLBACK;
   const rawCaller = call.from ?? "";
-  const normalized = normalizeToE164(rawCaller, defaultRegion);
+  const classification = classifyCaller({
+    rawNumber: rawCaller,
+    defaultRegion,
+    blockedNumbers: senior.blockedNumbers ?? [],
+    savedContacts: senior.knownContacts,
+  });
 
-  if (normalized.ok) {
-    // Known_Contact exact match => connect straight through (Req 5.4, 5.7).
-    const match = senior.knownContacts.find((contact) =>
-      matchesKnownContact(normalized.e164, contact.e164Number),
-    );
-
-    if (match) {
-      await prisma.callRecord.create({
-        data: {
-          seniorId: senior.id,
-          callerNumber: normalized.e164,
-          knownContactName: match.displayName ?? null,
-          startedAt,
-          screeningOutcome: "known_contact",
-          disposition: CALL_DISPOSITIONS.connected,
-        },
-      });
-      return swmlResponse(buildKnownContactConnectSwml(senior.protectionNumber.personalNumber));
-    }
+  if (classification.callerClass === CALLER_CLASSES.blocked) {
+    await prisma.callRecord.create({
+      data: {
+        seniorId: senior.id,
+        callerNumber: classification.e164,
+        startedAt,
+        endedAt: new Date(),
+        screeningOutcome: CALL_OUTCOMES.blocked,
+        disposition: CALL_OUTCOMES.blocked,
+      },
+    });
+    return swmlResponse(buildBlockedSwml());
   }
 
-  // Unknown caller (no match, or normalization failed): hand to the AI screener.
-  // The report handler (task 8.2) writes the screened Call_Record, so here we
-  // only ensure a normalization-failure indication is preserved when relevant.
-  if (!normalized.ok) {
+  if (classification.callerClass === CALLER_CLASSES.saved) {
+    // Saved_Contact => connect straight through (Req 1.2, 1.3).
+    await prisma.callRecord.create({
+      data: {
+        seniorId: senior.id,
+        callerNumber: classification.e164,
+        knownContactName: classification.match.displayName ?? null,
+        startedAt,
+        screeningOutcome: "known_contact",
+        disposition: CALL_DISPOSITIONS.connected,
+      },
+    });
+    return swmlResponse(buildKnownContactConnectSwml(senior.protectionNumber.personalNumber));
+  }
+
+  // Unknown caller: hand to the AI screener. The report handler writes the
+  // screened Call_Record, so only a normalization failure is recorded here,
+  // preserving the raw number (Req 1.7, 1.8).
+  if (classification.normalizationFailed) {
     await prisma.callRecord.create({
       data: {
         seniorId: senior.id,
         callerNumber: rawCaller,
-        rawCallerNumber: rawCaller,
+        rawCallerNumber: classification.rawNumber,
         normalizationFailed: true,
         startedAt,
         screeningOutcome: "screening",
@@ -246,6 +247,6 @@ export const POST = async (request: NextRequest): Promise<Response> => {
     });
   }
 
-  const postPromptUrl = buildPostPromptUrl(request, token as string, call.callId);
-  return swmlResponse(buildUnknownCallerScreeningSwml({ postPromptUrl }));
+  const postPromptUrl = buildPostPromptUrl(senior.id, call.callId);
+  return swmlResponse(buildUnknownCallerScreeningSwml({ postPromptUrl, connectCallUrl: swaigWebhookUrl(senior.id) }));
 };

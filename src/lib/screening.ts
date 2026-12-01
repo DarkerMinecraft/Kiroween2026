@@ -96,7 +96,39 @@ export const dispositionForRisk = (riskAssessment: RiskAssessment): CallDisposit
  *
  * Every connect decision and reconciliation path routes through this single
  * predicate so the invariant holds in one place.
+ *
+ * A Subscription in the Trial_State also passes the gate while the
+ * `TRIAL_FORWARDING` environment flag is exactly "true" (Req 18.1-18.4).
  */
 export const isForwardingActive = (seniorState: SeniorForwardingState): boolean =>
   seniorState.hasValidConsent &&
-  seniorState.subscriptionState === SUBSCRIPTION_STATES.active;
+  (seniorState.subscriptionState === SUBSCRIPTION_STATES.active ||
+    (seniorState.subscriptionState === SUBSCRIPTION_STATES.trial &&
+      isTrialForwardingEnabled()));
+
+/** True only when `TRIAL_FORWARDING` is exactly the string "true". */
+export const isTrialForwardingEnabled = (): boolean =>
+  process.env.TRIAL_FORWARDING === "true";
+
+/**
+ * Derives the effective Subscription state for a Senior for the forwarding gate.
+ *
+ * Prefers the Senior's own Family_Plan Subscription; when the Senior is instead
+ * actively enrolled under a Partner, uses that Partner's per-member Subscription
+ * state. Returns `null` when neither exists.
+ */
+export const deriveSubscriptionState = (senior: {
+  subscription: { state: string } | null;
+  partnerMembership: { active: boolean; partner: { subscription: { state: string } | null } } | null;
+}): SubscriptionStateInput => {
+  const own = senior.subscription?.state;
+  if (own) return own as SubscriptionStateInput;
+
+  const membership = senior.partnerMembership;
+  if (membership?.active) {
+    const partnerState = membership.partner.subscription?.state;
+    if (partnerState) return partnerState as SubscriptionStateInput;
+  }
+
+  return null;
+};

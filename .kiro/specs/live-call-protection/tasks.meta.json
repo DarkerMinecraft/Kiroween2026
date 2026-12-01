@@ -1,0 +1,581 @@
+{
+  "pbtResults": {
+    "2.13 Write property test for `add_family`": {
+      "status": "passed",
+      "lastRunTimestamp": 1796140194774
+    },
+    "2.4 Write property tests for whisper and Safety_Filter": {
+      "status": "passed",
+      "lastRunTimestamp": 1796140201260
+    },
+    "2.7 Write property tests for cooldowns and claims": {
+      "status": "passed",
+      "lastRunTimestamp": 1796140221296
+    },
+    "4.5 Write property and unit tests for SignalWire shapes": {
+      "status": "passed",
+      "lastRunTimestamp": 1796142434056
+    }
+  },
+  "executionHistory": {
+    "1.1 Add Prisma models and migration": [
+      {
+        "executionId": "197464f7-b47c-4be4-8f77-266b47094e47",
+        "chatSessionId": "sess_34c72b01-dc67-4ac1-b21e-e0e84da47259",
+        "timestamp": 1796139777103
+      },
+      {
+        "executionId": "197464f7-b47c-4be4-8f77-266b47094e47",
+        "chatSessionId": "sess_34c72b01-dc67-4ac1-b21e-e0e84da47259",
+        "timestamp": 1796139872765
+      }
+    ],
+    "1.2 Extend constants and add the shared webhook auth helper": [
+      {
+        "executionId": "197464f7-b47c-4be4-8f77-266b47094e47",
+        "chatSessionId": "sess_34c72b01-dc67-4ac1-b21e-e0e84da47259",
+        "timestamp": 1796139873331
+      },
+      {
+        "executionId": "197464f7-b47c-4be4-8f77-266b47094e47",
+        "chatSessionId": "sess_34c72b01-dc67-4ac1-b21e-e0e84da47259",
+        "timestamp": 1796139990920
+      }
+    ],
+    "1. Schema, migrations and shared helpers": [
+      {
+        "executionId": "197464f7-b47c-4be4-8f77-266b47094e47",
+        "chatSessionId": "sess_34c72b01-dc67-4ac1-b21e-e0e84da47259",
+        "timestamp": 1796139990957
+      }
+    ],
+    "2.1 Implement caller classification": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140040964
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140117984
+      }
+    ],
+    "2.3 Implement the whisper builder and Safety_Filter": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140040997
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140114772
+      }
+    ],
+    "2.5 Implement cooldown claims and the hang-up state machine": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140041028
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140113697
+      }
+    ],
+    "2.8 Implement the Forwarding_Gate trial state (bug fix)": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140041062
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140116913
+      }
+    ],
+    "2.10 Implement the Listener prompt text": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140041694
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140115833
+      }
+    ],
+    "2.12 Implement the family dial-target resolver": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140119027
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140155276
+      }
+    ],
+    "2.4 Write property tests for whisper and Safety_Filter": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140164314
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140230155
+      }
+    ],
+    "2.7 Write property tests for cooldowns and claims": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140165360
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140229368
+      }
+    ],
+    "2.13 Write property test for `add_family`": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140166400
+      },
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140230668
+      }
+    ],
+    "2. Pure rule modules": [
+      {
+        "executionId": "20ec1f60-2510-4c24-b8cf-e379dfdc6d3b",
+        "chatSessionId": "sess_cc120190-89ae-4d48-98f0-0960d4f85c4b",
+        "timestamp": 1796140230701
+      }
+    ],
+    "2.2 Write property tests for routing": [
+      {
+        "executionId": "fc43f0b3-725e-4cf5-8e6a-110f667adb9a",
+        "chatSessionId": "sess_01f8caf8-204f-4856-a1e4-0bcf4d7f9da6",
+        "timestamp": 1796140408501
+      },
+      {
+        "executionId": "fc43f0b3-725e-4cf5-8e6a-110f667adb9a",
+        "chatSessionId": "sess_01f8caf8-204f-4856-a1e4-0bcf4d7f9da6",
+        "timestamp": 1796140460616
+      }
+    ],
+    "2.6 Write property tests for the hang-up state machine and outcome claim": [
+      {
+        "executionId": "6bf8f555-3d4a-4840-8fe5-8f972bac83cd",
+        "chatSessionId": "sess_79b95f61-34ff-4a7c-a6a8-9dd61d8c22bb",
+        "timestamp": 1796140467830
+      },
+      {
+        "executionId": "6bf8f555-3d4a-4840-8fe5-8f972bac83cd",
+        "chatSessionId": "sess_79b95f61-34ff-4a7c-a6a8-9dd61d8c22bb",
+        "timestamp": 1796140525511
+      }
+    ],
+    "2.11 Write unit tests for the Listener prompt text": [
+      {
+        "executionId": "6b6e9ff2-36b6-46d3-838f-792c7a1815d8",
+        "chatSessionId": "sess_01f8caf8-204f-4856-a1e4-0bcf4d7f9da6",
+        "timestamp": 1796140558297
+      },
+      {
+        "executionId": "6b6e9ff2-36b6-46d3-838f-792c7a1815d8",
+        "chatSessionId": "sess_01f8caf8-204f-4856-a1e4-0bcf4d7f9da6",
+        "timestamp": 1796140587398
+      }
+    ],
+    "2.9 Write property test for the Forwarding_Gate": [
+      {
+        "executionId": "6b6e9ff2-36b6-46d3-838f-792c7a1815d8",
+        "chatSessionId": "sess_01f8caf8-204f-4856-a1e4-0bcf4d7f9da6",
+        "timestamp": 1796140558776
+      },
+      {
+        "executionId": "6b6e9ff2-36b6-46d3-838f-792c7a1815d8",
+        "chatSessionId": "sess_01f8caf8-204f-4856-a1e4-0bcf4d7f9da6",
+        "timestamp": 1796140586964
+      }
+    ],
+    "3. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "4d1f1580-479c-422d-b05b-409fc84e8acd",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796140771370
+      },
+      {
+        "executionId": "4d1f1580-479c-422d-b05b-409fc84e8acd",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796140994137
+      }
+    ],
+    "4.1 Fix `configureInboundHandler` (bug fix)": [
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796141732908
+      },
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796141825795
+      }
+    ],
+    "4.2 Add REST wrappers": [
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796141835152
+      },
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142262279
+      }
+    ],
+    "4.3 Remove `conversation_timeout` from the Screener SWML (bug fix)": [
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142262825
+      },
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142285112
+      }
+    ],
+    "4.4 Add the new SWML builders": [
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142285590
+      },
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142375397
+      }
+    ],
+    "4. SignalWire client and SWML builders": [
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142375432
+      }
+    ],
+    "4.5 Write property and unit tests for SignalWire shapes": [
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142378464
+      },
+      {
+        "executionId": "6b2bd388-e48f-4ba4-8604-1d535a187afb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142442656
+      }
+    ],
+    "5.1 Add the demo trial script and documentation": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142722743
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142835801
+      }
+    ],
+    "5.2 Write unit test for the demo script": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142836471
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142859636
+      }
+    ],
+    "5.3 Create `.env.example`": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142860175
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142883661
+      }
+    ],
+    "5.4 Add the local database and migration commands": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796142884063
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143115450
+      }
+    ],
+    "5.5 Add the demo seed script": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143115979
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143280105
+      }
+    ],
+    "5.6 Write unit tests for the demo seed": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143280696
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143329589
+      }
+    ],
+    "5.7 Document live testing in `docs/live-testing.md`": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143330235
+      },
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143362676
+      }
+    ],
+    "5. Demo trial state and live-test setup": [
+      {
+        "executionId": "7a52202c-7081-4fba-b1af-9d739843dac3",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796143362711
+      }
+    ],
+    "6.1 Update the inbound route": [
+      {
+        "executionId": "50bd0fa3-8b22-49fe-9302-aa4d4cc36616",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796155840790
+      },
+      {
+        "executionId": "50bd0fa3-8b22-49fe-9302-aa4d4cc36616",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796155936708
+      }
+    ],
+    "6.2 Add the SWAIG route with `connect_call`": [
+      {
+        "executionId": "50bd0fa3-8b22-49fe-9302-aa4d4cc36616",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796155937058
+      },
+      {
+        "executionId": "50bd0fa3-8b22-49fe-9302-aa4d4cc36616",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796156127162
+      },
+      {
+        "executionId": "77ca33be-6a80-4718-9fae-a8955aba25d6",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796158625904
+      },
+      {
+        "executionId": "77ca33be-6a80-4718-9fae-a8955aba25d6",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796158654482
+      }
+    ],
+    "6.2a Implement the Screener behavior (Requirement 3)": [
+      {
+        "executionId": "77ca33be-6a80-4718-9fae-a8955aba25d6",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796158662717
+      },
+      {
+        "executionId": "77ca33be-6a80-4718-9fae-a8955aba25d6",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796158793329
+      }
+    ],
+    "6.3 Live_Test_Checklist: screener-to-conference handoff": [
+      {
+        "executionId": "b7f7b71b-2ef7-409f-be91-856f8072b0eb",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796159776403
+      },
+      {
+        "executionId": "4a1d7357-8a9e-4e2a-878d-07fdf5ffac06",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165997617
+      }
+    ],
+    "6.4 Add the Listener tool handlers to the SWAIG route": [
+      {
+        "executionId": "4870af5f-e74b-4e3d-982d-100e4a97cc77",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796160342326
+      },
+      {
+        "executionId": "4870af5f-e74b-4e3d-982d-100e4a97cc77",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796160533893
+      }
+    ],
+    "6.5 Add the sidecar callback route and summary storage": [
+      {
+        "executionId": "4870af5f-e74b-4e3d-982d-100e4a97cc77",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796160534946
+      },
+      {
+        "executionId": "4870af5f-e74b-4e3d-982d-100e4a97cc77",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796160636997
+      }
+    ],
+    "6.6 Add the dial-status and conference-status routes": [
+      {
+        "executionId": "4870af5f-e74b-4e3d-982d-100e4a97cc77",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796160638037
+      },
+      {
+        "executionId": "4870af5f-e74b-4e3d-982d-100e4a97cc77",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796160847343
+      }
+    ],
+    "6.4a Improve whisper quality, filter accuracy and cooldown (live-call fixes)": [
+      {
+        "executionId": "89351fa6-fc83-470c-bc4d-e4968508538c",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796161440357
+      },
+      {
+        "executionId": "89351fa6-fc83-470c-bc4d-e4968508538c",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796161808764
+      }
+    ],
+    "6.7 Add the alert-status and alert-join routes": [
+      {
+        "executionId": "89351fa6-fc83-470c-bc4d-e4968508538c",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796161808803
+      },
+      {
+        "executionId": "89351fa6-fc83-470c-bc4d-e4968508538c",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796161927700
+      }
+    ],
+    "7. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796164966249
+      },
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796164998979
+      }
+    ],
+    "8.1 Add blocked-number Server Actions": [
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796164999735
+      },
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165044780
+      }
+    ],
+    "8.2 Add family and primary flag actions": [
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165045424
+      },
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165094094
+      }
+    ],
+    "8.3 Add the dashboard outcome labels and call details": [
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165094753
+      },
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165228138
+      },
+      {
+        "executionId": "4a1d7357-8a9e-4e2a-878d-07fdf5ffac06",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165997667
+      },
+      {
+        "executionId": "4a1d7357-8a9e-4e2a-878d-07fdf5ffac06",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796166083402
+      }
+    ],
+    "8.4 Apply the retention job to the new data": [
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165227570
+      },
+      {
+        "executionId": "df11b556-5f81-41b9-9cd6-fbbcad489660",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796165304201
+      }
+    ],
+    "8.6 Live_Test_Checklist: dashboard": [
+      {
+        "executionId": "57bd467b-7a91-4505-92a0-6d71c075b3c0",
+        "chatSessionId": "sess_85713793-e1f2-4e82-b460-8816342f6e70",
+        "timestamp": 1796166716546
+      }
+    ]
+  }
+}

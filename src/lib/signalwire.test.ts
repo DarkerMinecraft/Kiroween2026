@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   configureInboundHandler,
+  dialCall,
+  endCall,
+  findNumberIdByE164,
+  playWhisper,
   purchaseNumber,
   releaseNumber,
   searchAvailable,
@@ -159,34 +163,87 @@ describe("purchaseNumber", () => {
 });
 
 describe("configureInboundHandler", () => {
-  it("PUTs the SWML webhook configuration for the number (Req 4.5)", async () => {
+  it("PUTs a relay_script handler with a name and no laml_webhooks fields (Req 15.1-15.3)", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: "pn-abc" }));
 
     await expect(
-      configureInboundHandler("pn-abc", "https://mabel.example.com/api/telephony/inbound"),
+      configureInboundHandler(
+        "pn-abc",
+        "Mabel +14155550123",
+        "https://mabel.example.com/api/telephony/inbound",
+      ),
     ).resolves.toBeUndefined();
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("https://example.signalwire.com/api/relay/rest/phone_numbers/pn-abc");
     expect(init.method).toBe("PUT");
-    expect(JSON.parse(init.body)).toEqual({
-      call_handler: "laml_webhooks",
-      call_receive_mode: "voice",
-      call_request_url: "https://mabel.example.com/api/telephony/inbound",
-      call_request_method: "POST",
+    const body = JSON.parse(init.body);
+    expect(body).toEqual({
+      name: "Mabel +14155550123",
+      call_handler: "relay_script",
+      call_relay_script_url: "https://mabel.example.com/api/telephony/inbound",
     });
+    expect(body).not.toHaveProperty("laml_webhooks");
+    expect(body).not.toHaveProperty("call_request_url");
   });
 
-  it("throws a typed TelephonyError on a non-ok response", async () => {
+  it("rejects an empty name without calling SignalWire (Req 15.2)", async () => {
+    await expect(
+      configureInboundHandler("pn-abc", "  ", "https://x.example/cb"),
+    ).rejects.toMatchObject({ name: "TelephonyError", operation: "configureInboundHandler" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("throws a typed TelephonyError on a non-ok response (Req 15.4)", async () => {
     fetchMock.mockResolvedValueOnce(errorResponse(404, "not found"));
 
-    await expect(configureInboundHandler("pn-missing", "https://x.example/cb")).rejects.toMatchObject(
-      {
-        name: "TelephonyError",
-        operation: "configureInboundHandler",
-        status: 404,
-      },
+    await expect(
+      configureInboundHandler("pn-missing", "Mabel +14155550123", "https://x.example/cb"),
+    ).rejects.toMatchObject({
+      name: "TelephonyError",
+      operation: "configureInboundHandler",
+      status: 404,
+    });
+  });
+});
+
+describe("findNumberIdByE164", () => {
+  it("returns the id of the exactly matching owned number", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, {
+        data: [
+          { id: "pn-other", number: "+12025550111" },
+          { id: "pn-match", number: "+12025550100" },
+        ],
+      }),
     );
+
+    await expect(findNumberIdByE164("+12025550100")).resolves.toBe("pn-match");
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      "https://example.signalwire.com/api/relay/rest/phone_numbers?filter_number=%2B12025550100",
+    );
+    expect(init.method).toBe("GET");
+    expect(init.headers.Authorization).toBe(expectedAuthHeader);
+  });
+
+  it("returns null when no owned number matches", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(200, { data: [{ id: "pn-other", number: "+12025550111" }] }),
+    );
+
+    await expect(findNumberIdByE164("+12025550100")).resolves.toBeNull();
+  });
+
+  it("throws a TelephonyError on a non-ok response", async () => {
+    fetchMock.mockResolvedValueOnce(errorResponse(401, "unauthorized"));
+
+    await expect(findNumberIdByE164("+12025550100")).rejects.toMatchObject({
+      name: "TelephonyError",
+      operation: "findNumberIdByE164",
+      status: 401,
+    });
   });
 });
 
@@ -220,6 +277,115 @@ describe("releaseNumber", () => {
     expect(error.operation).toBe("releaseNumber");
     expect(error.status).toBeUndefined();
     expect(error.cause).toBeInstanceOf(Error);
+  });
+});
+
+describe("dialCall", () => {
+  const swml = { version: "1.0.0", sections: { main: [{ answer: {} }] } } as never;
+
+  it("POSTs a dial command with inline SWML and returns the call id", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { id: "call-1" }));
+
+    const result = await dialCall({
+      from: "+15550001111",
+      to: "+15550002222",
+      swml,
+      statusUrl: "https://app.test/status",
+      statusEvents: ["ringing", "answered", "ended"],
+      timeoutSeconds: 30,
+      customVariables: { k: "v" },
+    });
+
+    expect(result).toEqual({ callId: "call-1" });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://example.signalwire.com/api/calling/calls");
+    expect(init.method).toBe("POST");
+    expect(init.headers.Authorization).toBe(expectedAuthHeader);
+    expect(JSON.parse(init.body)).toEqual({
+      command: "dial",
+      params: {
+        from: "+15550001111",
+        to: "+15550002222",
+        swml,
+        status_url: "https://app.test/status",
+        status_events: ["ringing", "answered", "ended"],
+        timeout: 30,
+        custom_variables: { k: "v" },
+      },
+    });
+  });
+
+  it("throws TelephonyError when the response has no id", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+    await expect(
+      dialCall({ from: "a", to: "b", swml, statusUrl: "u", statusEvents: [] }),
+    ).rejects.toMatchObject({ name: "TelephonyError", operation: "dialCall" });
+  });
+
+  it("throws TelephonyError on a provider error without leaking the token", async () => {
+    fetchMock.mockResolvedValueOnce(errorResponse(500, "boom"));
+    const error = await dialCall({
+      from: "a",
+      to: "b",
+      swml,
+      statusUrl: "u",
+      statusEvents: [],
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(TelephonyError);
+    expect(error.status).toBe(500);
+    expect(error.message).not.toContain(API_TOKEN);
+  });
+});
+
+describe("playWhisper", () => {
+  it("sends calling.play with direction listen to the given leg", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+
+    await playWhisper({ callId: "leg-1", text: "Operator here.", controlId: "ctl-1" });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://example.signalwire.com/api/calling/calls");
+    expect(JSON.parse(init.body)).toEqual({
+      command: "calling.play",
+      id: "leg-1",
+      params: {
+        control_id: "ctl-1",
+        play: [{ type: "tts", params: { text: "Operator here." } }],
+        direction: "listen",
+      },
+    });
+  });
+
+  it("throws TelephonyError on failure", async () => {
+    fetchMock.mockResolvedValueOnce(errorResponse(404, "gone"));
+    await expect(
+      playWhisper({ callId: "x", text: "t", controlId: "c" }),
+    ).rejects.toMatchObject({ name: "TelephonyError", operation: "playWhisper", status: 404 });
+  });
+});
+
+describe("endCall", () => {
+  it("sends calling.end for the call id", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, {}));
+
+    await expect(endCall("leg-9")).resolves.toBeUndefined();
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({ command: "calling.end", id: "leg-9", params: {} });
+  });
+
+  it("throws TelephonyError on transport failure", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("down"));
+    await expect(endCall("leg-9")).rejects.toMatchObject({
+      name: "TelephonyError",
+      operation: "endCall",
+    });
+  });
+
+  it("throws TelephonyError without a request when config is missing", async () => {
+    vi.stubEnv("SIGNALWIRE_PROJECT_ID", "");
+    await expect(endCall("leg-9")).rejects.toBeInstanceOf(TelephonyError);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

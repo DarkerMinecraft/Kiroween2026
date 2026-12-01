@@ -31,8 +31,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { BlockedNumbersManager } from "@/components/dashboard/blocked-numbers-manager";
 import { auth } from "@/lib/auth";
-import { resolveRole } from "@/lib/authz";
+import { LocalTime } from "@/components/dashboard/local-time";
+import {
+  NO_MESSAGE_TEXT,
+  chooseOutcomeValue,
+  deriveRiskLabel,
+  isMessageTaken,
+  parseReportDetails,
+} from "@/lib/dashboard/call-display";
+import { labelForDisposition } from "@/lib/dashboard/disposition-labels";
+import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
+import { ensureCaregiverRole } from "@/lib/authz";
 import { ROLES, type ProvisioningState, type SubscriptionState } from "@/lib/constants";
 import {
   loadLinkedSeniors,
@@ -56,46 +67,91 @@ const SUBSCRIPTION_LABELS: Record<SubscriptionState, string> = {
   past_due: "Past due",
   canceled: "Canceled",
   incomplete: "Incomplete",
+  trial: "Trial",
 };
-
-/** Formats a UTC timestamp for display in the call history. */
-const formatTimestamp = (value: Date): string =>
-  value.toISOString().replace("T", " ").slice(0, 16) + " UTC";
 
 /**
  * Renders a single Call_Record row with its caller identifier, timestamps,
  * outcome, Risk_Assessment, and (when available) the AI Call_Report summary
- * (Req 9.3).
+ * (Req 9.3). Calls the Listener flagged get a red accent and the label
+ * "Scam warning" with the highest flagged score.
  */
-const CallRecordRow = ({ record }: { record: CallRecordView }) => (
-  <li className="space-y-1 px-4 py-3">
-    <div className="flex items-center justify-between gap-4">
-      <span className="truncate text-sm font-medium">
-        {record.knownContactName ?? record.callerNumber}
-      </span>
-      <span className="shrink-0 text-xs text-muted-foreground">
-        {formatTimestamp(record.startedAt)}
-      </span>
-    </div>
-    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span>Outcome: {record.screeningOutcome}</span>
-      <span>Disposition: {record.disposition}</span>
-      {record.riskCategory ? (
-        <span>
-          Risk: {record.riskCategory}
-          {record.riskScore !== null ? ` (${record.riskScore})` : ""}
+const CallRecordRow = ({ record }: { record: CallRecordView }) => {
+  const risk = deriveRiskLabel(record);
+  const parsed = parseReportDetails(record.report?.reasonText);
+  const outcomeInput = {
+    screeningOutcome: record.screeningOutcome,
+    disposition: record.disposition,
+    sessionOutcome: record.sessionOutcome,
+    reportOutcome: parsed.outcome,
+  };
+  const messageTaken = isMessageTaken(outcomeInput);
+
+  return (
+    <li
+      className={`space-y-1 px-4 py-3 ${
+        risk.isWarning ? "border-l-4 border-red-700 bg-red-50 dark:bg-red-950/40" : ""
+      }`}
+    >
+      <div className="flex items-center justify-between gap-4">
+        <span className="truncate text-sm font-medium">
+          {record.knownContactName ?? maskPhoneNumber(record.callerNumber)}
         </span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          <LocalTime iso={record.startedAt.toISOString()} />
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span>Outcome: {labelForDisposition(chooseOutcomeValue(outcomeInput))}</span>
+        {record.screeningOutcome !== record.disposition && !messageTaken ? (
+          <span>Screening: {labelForDisposition(record.screeningOutcome)}</span>
+        ) : null}
+        {risk.text ? (
+          <span
+            className={
+              risk.isWarning ? "font-semibold text-red-800 dark:text-red-300" : undefined
+            }
+          >
+            Risk: {risk.text}
+          </span>
+        ) : null}
+      </div>
+      {messageTaken ? (
+        <div className="space-y-0.5 text-xs">
+          <p className="font-medium">Message</p>
+          <p className="whitespace-pre-line text-muted-foreground">
+            {parsed.message ?? NO_MESSAGE_TEXT}
+          </p>
+        </div>
       ) : null}
-    </div>
-    {record.report ? (
-      <p className="text-xs text-muted-foreground">
-        {record.report.available
-          ? `Report: ${record.report.statedPurpose} — ${record.report.reasonText}`
-          : "Report unavailable for this call."}
-      </p>
+      {record.report ? (
+        record.report.available ? (
+          <div className="space-y-1 text-xs text-muted-foreground">
+            <p>Purpose: {record.report.statedPurpose}</p>
+            <p className="whitespace-pre-line">{record.report.reasonText}</p>
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Report unavailable for this call.
+          </p>
+        )
+      ) : null}
+    {record.flaggedEvents.length > 0 ? (
+      <div className="space-y-1 text-xs">
+        <p className="font-medium">Flagged during the call</p>
+        <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
+          {record.flaggedEvents.map((event) => (
+            <li key={event.id}>
+              {event.redFlagSentence}
+              {event.riskScore !== null ? ` (risk ${event.riskScore})` : ""}
+            </li>
+          ))}
+        </ul>
+      </div>
     ) : null}
-  </li>
-);
+    </li>
+  );
+};
 
 /**
  * Renders the full detail panel for the selected, linked Senior: Protection
@@ -150,6 +206,22 @@ const SeniorDetailPanel = ({
 
     <Card>
       <CardHeader>
+        <CardTitle className="text-base">Blocked numbers</CardTitle>
+        <CardDescription>
+          Calls from these numbers never ring the senior.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <BlockedNumbersManager
+          caregiverUserId={caregiverUserId}
+          seniorId={detail.senior.id}
+          blockedNumbers={detail.blockedNumbers}
+        />
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
         <CardTitle className="text-base">Call history</CardTitle>
         <CardDescription>Most recent calls first.</CardDescription>
       </CardHeader>
@@ -189,7 +261,9 @@ const CaregiverDashboardPage = async (
   if (!session) redirect("/");
 
   // Role gate: only Caregivers may view the Caregiver_Dashboard (Req 1.6).
-  const role = await resolveRole(session.user.id);
+  // A role-less account (e.g. signed up before profiles were created at
+  // sign-up) is backfilled as a Caregiver; Senior/Partner accounts are not.
+  const role = await ensureCaregiverRole(session.user.id);
   if (role !== ROLES.caregiver) redirect("/");
 
   const caregiverUserId = session.user.id;

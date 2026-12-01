@@ -25,6 +25,7 @@ const SUBSCRIPTION_STATE_LABELS: Record<SubscriptionState, string> = {
   past_due: "Past due",
   canceled: "Canceled",
   incomplete: "Incomplete",
+  trial: "Trial",
 };
 
 /**

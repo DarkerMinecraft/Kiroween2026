@@ -105,6 +105,8 @@ model SeniorProfile {
   careLinks         CareLink[]
   protectionNumber  ProtectionNumber?
   knownContacts     KnownContact[]
+  blockedNumbers    BlockedNumber[]
+  callSessions      CallSession[]
   consent           ConsentRecord?
   callRecords       CallRecord[]
   subscription      Subscription?
@@ -173,11 +175,81 @@ model KnownContact {
   senior      SeniorProfile @relation(fields: [seniorId], references: [id], onDelete: Cascade)
   e164Number  String // normalized E.164
   displayName String?       @db.VarChar(100)
+  isFamily    Boolean       @default(false) // Family_Contact flag
+  isPrimary   Boolean       @default(false) // Primary_Family_Contact; at most one per Senior, enforced in application code
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
   @@unique([seniorId, e164Number])
   @@map("known_contact")
+}
+
+// A number the Senior has blocked. Blocked wins over known. Unique per
+// (seniorId, e164Number).
+model BlockedNumber {
+  id         String        @id @default(cuid())
+  seniorId   String
+  senior     SeniorProfile @relation(fields: [seniorId], references: [id], onDelete: Cascade)
+  e164Number String // normalized E.164
+  createdAt  DateTime      @default(now())
+
+  @@unique([seniorId, e164Number])
+  @@map("blocked_number")
+}
+
+// A live screened call joined through a conference. outcome is constrained by
+// CALL_OUTCOMES and written exactly once (atomic claim where outcome IS NULL).
+// lastWarnAt / lastReplyAt anchor the per-tool whisper cooldowns.
+model CallSession {
+  id                String         @id @default(cuid())
+  seniorId          String
+  senior            SeniorProfile  @relation(fields: [seniorId], references: [id], onDelete: Cascade)
+  conferenceName    String         @unique
+  inboundCallId     String         @unique // the Caller's inbound leg id
+  seniorLegId       String? // set once the Senior dial returns an id
+  seniorLegAnswered Boolean        @default(false) // Senior_Leg answered, independent of Conference join
+  seniorJoined      Boolean        @default(false)
+  familyLegIds      String[]       @default([]) // Family_Leg call ids dialing/joined
+  alertCallPlaced   Boolean        @default(false)
+  outcome           String? // CALL_OUTCOMES, set when the session ends
+  endedAt           DateTime?
+  lastWarnAt        DateTime?
+  lastReplyAt       DateTime?
+  whisperBusyUntil  DateTime? // estimated end of the whisper now playing; no new whisper overlaps it
+  callRecordId      String?        @unique
+  callRecord        CallRecord?    @relation(fields: [callRecordId], references: [id], onDelete: SetNull)
+  flaggedEvents     FlaggedEvent[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([seniorId])
+  @@map("call_session")
+}
+
+// A red-flag sentence surfaced during a live call.
+model FlaggedEvent {
+  id              String      @id @default(cuid())
+  callSessionId   String
+  callSession     CallSession @relation(fields: [callSessionId], references: [id], onDelete: Cascade)
+  occurredAt      DateTime    @default(now())
+  redFlagSentence String
+  riskScore       Int? // 0..100
+
+  @@index([callSessionId, occurredAt])
+  @@map("flagged_event")
+}
+
+// Idempotence ledger for SWAIG/sidecar tool calls. responseJson is replayed on
+// a repeat of the same (callSessionId, dedupeKey).
+model ProcessedToolCall {
+  id            String   @id @default(cuid())
+  callSessionId String
+  dedupeKey     String // function + argument hash + time bucket
+  responseJson  String
+  processedAt   DateTime @default(now())
+
+  @@unique([callSessionId, dedupeKey])
+  @@map("processed_tool_call")
 }
 
 // The Senior's consent to forward calls. A valid non-withdrawn record is one of
@@ -212,6 +284,7 @@ model CallRecord {
   riskScore           Int? // 0..100
   disposition         String // CALL_DISPOSITIONS
   report              CallReport?
+  callSession         CallSession?
   createdAt           DateTime      @default(now())
 
   @@index([seniorId, startedAt(sort: Desc)])

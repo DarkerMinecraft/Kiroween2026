@@ -125,8 +125,9 @@ describe("provisionProtectionNumber", () => {
 
     expect(purchaseNumber).toHaveBeenCalledTimes(1);
     expect(configureInboundHandler).toHaveBeenCalledTimes(1);
-    const [numberId, swmlUrl] = configureInboundHandler.mock.calls[0];
+    const [numberId, name, swmlUrl] = configureInboundHandler.mock.calls[0];
     expect(numberId).toBe("pn-abc");
+    expect(name).toEqual(expect.stringMatching(/\S/));
     expect(swmlUrl).toBe(
       "https://mabel.example.com/api/telephony/inbound?token=shared-secret",
     );
@@ -219,6 +220,28 @@ describe("provisionProtectionNumber", () => {
     expect(upsertArg.update.personalNumber).toBe("");
     // The inbound handler was never configured for a failed purchase.
     expect(configureInboundHandler).not.toHaveBeenCalled();
+  });
+
+  it("reports a SignalWire rejection of the handler update and leaves provisioning state unchanged (Req 15.4)", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockResolvedValue({ e164: "+14155550123", signalwireId: "pn-abc" });
+    configureInboundHandler.mockRejectedValue(
+      new TelephonyError("configureInboundHandler", "name is required", { status: 422 }),
+    );
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      code: "telephony_error",
+      message: expect.stringContaining("name is required"),
+    });
+    expect(protectionNumber.upsert).not.toHaveBeenCalled();
+    expect(protectionNumber.update).not.toHaveBeenCalled();
   });
 
   it("returns an authorization failure when the care-link is absent", async () => {

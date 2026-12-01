@@ -111,6 +111,7 @@ describe("loadSeniorDetail", () => {
       protectionNumber: { provisioningState: "active", e164Number: "+15555550123" },
       subscription: { state: "active", monthlyPriceCents: 999 },
       knownContacts: [],
+      blockedNumbers: [],
       callRecords: [],
     });
 
@@ -127,6 +128,72 @@ describe("loadSeniorDetail", () => {
     expect(seniorProfile.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: SENIOR_ID } }),
     );
+  });
+
+  it("maps summaries, Flagged_Events, session outcome, flags and blocked numbers (Req 14.3, 14.6, 12.1, 12.3, 2.1)", async () => {
+    const occurredAt = new Date("2026-01-01T10:00:00Z");
+    seniorProfile.findUnique.mockResolvedValue({
+      id: SENIOR_ID,
+      user: { name: "Mabel", email: "mabel@example.com" },
+      protectionNumber: null,
+      subscription: null,
+      knownContacts: [
+        { id: "kc-1", e164Number: "+15555550101", displayName: "Maria", isFamily: true, isPrimary: true },
+      ],
+      blockedNumbers: [{ id: "bn-1", e164Number: "+15555550199" }],
+      callRecords: [
+        {
+          id: "call-1",
+          callerNumber: "+15555550142",
+          knownContactName: null,
+          startedAt: occurredAt,
+          endedAt: null,
+          screeningOutcome: "message",
+          riskCategory: "Fraud",
+          riskScore: 90,
+          disposition: "not_forwarded",
+          report: {
+            statedPurpose: "gift cards",
+            riskCategory: "Fraud",
+            reasonText: "Caller: Sam\nMessage: call me\nOutcome: message",
+            available: true,
+          },
+          callSession: {
+            outcome: "caller_hung_up",
+            flaggedEvents: [
+              { id: "fe-1", occurredAt, redFlagSentence: "Buy gift cards now", riskScore: 85 },
+            ],
+          },
+        },
+        {
+          id: "call-2",
+          callerNumber: "+15555550143",
+          knownContactName: null,
+          startedAt: occurredAt,
+          endedAt: null,
+          screeningOutcome: "screening",
+          riskCategory: null,
+          riskScore: null,
+          disposition: "unscreened",
+          report: null,
+          callSession: null,
+        },
+      ],
+    });
+
+    const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
+
+    expect(detail.knownContacts[0]).toMatchObject({ isFamily: true, isPrimary: true });
+    expect(detail.blockedNumbers).toEqual([{ id: "bn-1", e164Number: "+15555550199" }]);
+    expect(detail.callRecords[0].report?.reasonText).toContain("Message: call me");
+    expect(detail.callRecords[0].sessionOutcome).toBe("caller_hung_up");
+    expect(detail.callRecords[0].flaggedEvents).toEqual([
+      { id: "fe-1", occurredAt, redFlagSentence: "Buy gift cards now", riskScore: 85 },
+    ]);
+    expect(detail.callRecords[0].riskScore).toBe(90);
+    expect(detail.callRecords[0].screeningOutcome).toBe("message");
+    expect(detail.callRecords[1].sessionOutcome).toBeNull();
+    expect(detail.callRecords[1].flaggedEvents).toEqual([]);
   });
 
   it("rejects with AuthorizationError and reads NO Senior data when unlinked (Req 9.4)", async () => {

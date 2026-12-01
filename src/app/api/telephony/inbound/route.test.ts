@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Call_Record writes are controlled per test; the shared-secret token is
 // supplied via `?token=` and validated against TELEPHONY_WEBHOOK_SECRET.
 //
-// Validates: Requirements 5.4, 6.1, 6.3, 11.3, 11.4
+// Validates: Requirements 1.1-1.8, 5.4, 6.1, 6.3, 11.3, 11.4, 13.5-13.9, 17.1, 18.5, 19.2
 
 const WEBHOOK_SECRET = "s3cr3t-webhook-token";
 const PROTECTION_NUMBER = "+15125550000";
@@ -37,6 +39,7 @@ let POST: typeof import("./route").POST;
 
 beforeEach(async () => {
   vi.stubEnv("TELEPHONY_WEBHOOK_SECRET", WEBHOOK_SECRET);
+  vi.stubEnv("APP_BASE_URL", "https://mabel.example.com");
   vi.stubEnv("DEFAULT_PHONE_REGION", "US");
 
   seniorFindFirst.mockReset();
@@ -60,6 +63,7 @@ const buildSenior = (
     consent: { withdrawn: boolean } | null;
     subscription: { state: string } | null;
     knownContacts: ReadonlyArray<{ e164Number: string; displayName: string | null }>;
+    blockedNumbers: ReadonlyArray<{ e164Number: string }>;
     partnerMembership: unknown;
     protectionNumber: { e164Number: string; personalNumber: string } | null;
   }> = {},
@@ -70,6 +74,7 @@ const buildSenior = (
       ? { e164Number: PROTECTION_NUMBER, personalNumber: PERSONAL_NUMBER }
       : overrides.protectionNumber,
   knownContacts: overrides.knownContacts ?? [],
+  blockedNumbers: overrides.blockedNumbers ?? [],
   consent: overrides.consent === undefined ? { withdrawn: false } : overrides.consent,
   subscription:
     overrides.subscription === undefined ? { state: "active" } : overrides.subscription,
@@ -92,20 +97,20 @@ const buildRequest = (
 };
 
 describe("POST /api/telephony/inbound", () => {
-  it("rejects a missing token with 403 and touches no data", async () => {
+  it("rejects a missing token with 401 and touches no data", async () => {
     const response = await POST(buildRequest(null, { call: { to: PROTECTION_NUMBER } }));
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(seniorFindFirst).not.toHaveBeenCalled();
     expect(callRecordCreate).not.toHaveBeenCalled();
   });
 
-  it("rejects a bad token with 403", async () => {
+  it("rejects a bad token with 401", async () => {
     const response = await POST(
       buildRequest("wrong-token", { call: { to: PROTECTION_NUMBER } }),
     );
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(401);
     expect(seniorFindFirst).not.toHaveBeenCalled();
   });
 
@@ -162,7 +167,19 @@ describe("POST /api/telephony/inbound", () => {
     );
     expect(aiInstruction).toBeDefined();
     const ai = aiInstruction.ai as Record<string, unknown>;
-    expect(ai.params).toEqual({ conversation_timeout: 60 });
+    expect(ai.params).toEqual({
+      static_greeting: "This line is protected by the Operator. Who's calling, and what's it about?",
+      inactivity_timeout: 60000,
+      attention_timeout: 20000,
+    });
+
+    // connect_call carries the token and the Senior id (Req 4.1, 17.1).
+    const functions = (ai.SWAIG as { functions: Record<string, unknown>[] }).functions;
+    const connect = functions.find((f) => f.function === "connect_call") as Record<string, string>;
+    const connectUrl = new URL(connect.web_hook_url);
+    expect(connectUrl.pathname).toBe("/api/telephony/swaig");
+    expect(connectUrl.searchParams.get("token")).toBe(WEBHOOK_SECRET);
+    expect(connectUrl.searchParams.get("senior")).toBe("senior-1");
 
     // The post_prompt_url points back at the report endpoint and carries the
     // token plus the forwarded call id.
@@ -170,9 +187,34 @@ describe("POST /api/telephony/inbound", () => {
     expect(postPromptUrl.pathname).toBe("/api/telephony/report");
     expect(postPromptUrl.searchParams.get("token")).toBe(WEBHOOK_SECRET);
     expect(postPromptUrl.searchParams.get("call")).toBe("call-xyz");
+    expect(postPromptUrl.searchParams.get("senior")).toBe("senior-1");
 
     // A known caller did not match, so no connected record is written here.
     expect(callRecordCreate).not.toHaveBeenCalled();
+  });
+
+  it("builds post_prompt_url from APP_BASE_URL, not from the request URL", async () => {
+    vi.stubEnv("APP_BASE_URL", "https://fake-tunnel.example.app");
+    seniorFindFirst.mockResolvedValue(buildSenior());
+    const url = new URL("http://localhost:3001/api/telephony/inbound");
+    url.searchParams.set("token", WEBHOOK_SECRET);
+    const response = await POST(
+      new NextRequest(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          call: { to: PROTECTION_NUMBER, from_number: "+15125558888", call_id: "call-xyz" },
+        }),
+      }),
+    );
+    const doc = await response.json();
+    const ai = doc.sections.main.find((i: Record<string, unknown>) => "ai" in i).ai;
+    const postPromptUrl = new URL(ai.post_prompt_url as string);
+    expect(postPromptUrl.origin).toBe("https://fake-tunnel.example.app");
+    expect(postPromptUrl.pathname).toBe("/api/telephony/report");
+    expect(postPromptUrl.searchParams.get("token")).toBe(WEBHOOK_SECRET);
+    expect(postPromptUrl.searchParams.get("senior")).toBe("senior-1");
+    expect(postPromptUrl.searchParams.get("call")).toBe("call-xyz");
   });
 
   it("records a normalization-failure indication for an unparseable caller (Req 11.4)", async () => {
@@ -250,5 +292,115 @@ describe("POST /api/telephony/inbound", () => {
     const doc = await response.json();
     expect(doc.sections.main.some((i: Record<string, unknown>) => "hangup" in i)).toBe(true);
     expect(callRecordCreate).not.toHaveBeenCalled();
+  });
+
+  it("hangs up on a Blocked_Number without dialing and records it (Req 1.4)", async () => {
+    seniorFindFirst.mockResolvedValue(
+      buildSenior({ blockedNumbers: [{ e164Number: "+15125557777" }] }),
+    );
+
+    const response = await POST(
+      buildRequest(WEBHOOK_SECRET, {
+        call: { to: PROTECTION_NUMBER, from_number: "+15125557777" },
+      }),
+    );
+
+    const doc = await response.json();
+    const verbs = doc.sections.main.flatMap((i: Record<string, unknown>) => Object.keys(i));
+    expect(verbs).toContain("hangup");
+    expect(verbs).not.toContain("connect");
+    expect(verbs).not.toContain("ai");
+
+    expect(callRecordCreate).toHaveBeenCalledTimes(1);
+    expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+      seniorId: "senior-1",
+      callerNumber: "+15125557777",
+      screeningOutcome: "blocked",
+      disposition: "blocked",
+    });
+  });
+
+  it("classifies a number that is both Blocked and Saved as Blocked (Req 1.5)", async () => {
+    seniorFindFirst.mockResolvedValue(
+      buildSenior({
+        knownContacts: [{ e164Number: KNOWN_CONTACT, displayName: "Daughter" }],
+        blockedNumbers: [{ e164Number: KNOWN_CONTACT }],
+      }),
+    );
+
+    const response = await POST(
+      buildRequest(WEBHOOK_SECRET, {
+        call: { to: PROTECTION_NUMBER, from_number: KNOWN_CONTACT },
+      }),
+    );
+
+    const doc = await response.json();
+    const verbs = doc.sections.main.flatMap((i: Record<string, unknown>) => Object.keys(i));
+    expect(verbs).not.toContain("connect");
+    expect(callRecordCreate.mock.calls[0][0].data.disposition).toBe("blocked");
+  });
+
+  it("returns 400 for a body that is not valid JSON and takes no action (Req 13.9)", async () => {
+    const url = new URL("https://mabel.example.com/api/telephony/inbound");
+    url.searchParams.set("token", WEBHOOK_SECRET);
+    const response = await POST(
+      new NextRequest(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{not json",
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(seniorFindFirst).not.toHaveBeenCalled();
+  });
+
+  describe("X-Signalwire-Signature (Req 13.7, 13.8)", () => {
+    const SIGNING_KEY = "signing-key";
+    const body = JSON.stringify({ call: { to: PROTECTION_NUMBER, from_number: "+15125558888" } });
+
+    const signedRequest = (signature: string): NextRequest => {
+      const url = new URL("https://mabel.example.com/api/telephony/inbound");
+      url.searchParams.set("token", WEBHOOK_SECRET);
+      return new NextRequest(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-signalwire-signature": signature },
+        body,
+      });
+    };
+
+    it("accepts a valid signature", async () => {
+      vi.stubEnv("SIGNALWIRE_SIGNING_KEY", SIGNING_KEY);
+      seniorFindFirst.mockResolvedValue(buildSenior());
+      const url = `https://mabel.example.com/api/telephony/inbound?token=${WEBHOOK_SECRET}`;
+      const signature = createHmac("sha1", SIGNING_KEY).update(url + body).digest("hex");
+
+      const response = await POST(signedRequest(signature));
+      expect(response.status).toBe(200);
+    });
+
+    it("rejects a bad signature with 401 and takes no action", async () => {
+      vi.stubEnv("SIGNALWIRE_SIGNING_KEY", SIGNING_KEY);
+
+      const response = await POST(signedRequest("deadbeef"));
+      expect(response.status).toBe(401);
+      expect(seniorFindFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  it("answers, plays a notice and hangs up when the database fails (Req 19.2)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    seniorFindFirst.mockRejectedValue(new Error("db down"));
+
+    const response = await POST(
+      buildRequest(WEBHOOK_SECRET, {
+        call: { to: PROTECTION_NUMBER, from_number: "+15125558888" },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const doc = await response.json();
+    const verbs = doc.sections.main.flatMap((i: Record<string, unknown>) => Object.keys(i));
+    expect(verbs).toEqual(["answer", "play", "hangup"]);
   });
 });

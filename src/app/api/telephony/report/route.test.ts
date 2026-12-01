@@ -3,24 +3,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Integration tests for `/api/telephony/report` (task 8.3).
 //
 // This endpoint is the SignalWire AI `post_prompt_url` target. It distills the
-// conversation summary into a Risk_Assessment, writes a Call_Record and
-// Call_Report, and returns a connect SWML for Known/Allowed or a decline SWML
-// for Spam/Fraud. `@/lib/prisma` is mocked so the retry/failure resilience
+// conversation summary into a Risk_Assessment and writes a Call_Record and
+// Call_Report. It returns HTTP 200 with no SWML (Req 17.4) and rejects an
+// unknown Senior id with 400 (Req 17.3). `@/lib/prisma` is mocked so the retry/failure resilience
 // paths (recording failure, report-unavailable) can be exercised by making the
 // mocked writes reject a controlled number of times.
 //
-// Validates: Requirements 6.2, 6.4, 6.5, 6.6, 7.2, 8.3, 8.6
+// Validates: Requirements 6.6, 7.2, 8.3, 8.6, 14.1, 17.2, 17.3, 17.4, 20.10
 
 const WEBHOOK_SECRET = "s3cr3t-webhook-token";
 const SENIOR_ID = "senior-1";
-const PERSONAL_NUMBER = "+15125559999";
 const CALLER = "+15125558888";
 
 /** Prisma mock surface the report handler touches. */
 const callRecordCreate = vi.fn();
 const callReportCreate = vi.fn();
 const callReportUpsert = vi.fn();
-const protectionNumberFindUnique = vi.fn();
+const seniorFindUnique = vi.fn();
+const sessionUpdateMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -31,8 +31,11 @@ vi.mock("@/lib/prisma", () => ({
       create: (...args: unknown[]) => callReportCreate(...args),
       upsert: (...args: unknown[]) => callReportUpsert(...args),
     },
-    protectionNumber: {
-      findUnique: (...args: unknown[]) => protectionNumberFindUnique(...args),
+    seniorProfile: {
+      findUnique: (...args: unknown[]) => seniorFindUnique(...args),
+    },
+    callSession: {
+      updateMany: (...args: unknown[]) => sessionUpdateMany(...args),
     },
   },
 }));
@@ -46,13 +49,15 @@ beforeEach(async () => {
   callRecordCreate.mockReset();
   callReportCreate.mockReset();
   callReportUpsert.mockReset();
-  protectionNumberFindUnique.mockReset();
+  seniorFindUnique.mockReset();
+  sessionUpdateMany.mockReset();
 
   // Sensible happy-path defaults; individual tests override as needed.
   callRecordCreate.mockResolvedValue({ id: "cr-1" });
   callReportCreate.mockResolvedValue({ id: "rep-1" });
   callReportUpsert.mockResolvedValue({ id: "rep-1" });
-  protectionNumberFindUnique.mockResolvedValue({ personalNumber: PERSONAL_NUMBER });
+  seniorFindUnique.mockResolvedValue({ id: SENIOR_ID });
+  sessionUpdateMany.mockResolvedValue({ count: 1 });
 
   ({ POST } = await import("./route"));
 });
@@ -61,6 +66,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
+
+/** Asserts the response is a plain 200 with no SWML document. */
+const expectNoSwml = async (response: Response): Promise<void> => {
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).not.toHaveProperty("sections");
+  expect(body).not.toHaveProperty("version");
+};
 
 /**
  * Builds a JSON POST Request to the report endpoint with the senior linkage and
@@ -108,7 +121,19 @@ describe("POST /api/telephony/report", () => {
     expect(callRecordCreate).not.toHaveBeenCalled();
   });
 
-  it("connects on a Known/Allowed summary and writes a report (Req 6.2, 8.1)", async () => {
+  it("returns 400 and stores nothing for an unknown Senior id (Req 17.3)", async () => {
+    seniorFindUnique.mockResolvedValue(null);
+
+    const response = await POST(
+      buildRequest(WEBHOOK_SECRET, { risk_category: "allowed", risk_score: 10 }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(callRecordCreate).not.toHaveBeenCalled();
+    expect(callReportCreate).not.toHaveBeenCalled();
+  });
+
+  it("stores a Known/Allowed summary with a connected disposition and no SWML (Req 14.1, 17.2, 17.4)", async () => {
     const response = await POST(
       buildRequest(WEBHOOK_SECRET, {
         risk_category: "allowed",
@@ -118,12 +143,7 @@ describe("POST /api/telephony/report", () => {
       }),
     );
 
-    expect(response.status).toBe(200);
-    const doc = await response.json();
-    expect(doc.sections.main).toEqual([
-      { answer: {} },
-      { connect: { to: PERSONAL_NUMBER } },
-    ]);
+    await expectNoSwml(response);
 
     // Call_Record written with a connected disposition.
     expect(callRecordCreate).toHaveBeenCalledTimes(1);
@@ -144,30 +164,22 @@ describe("POST /api/telephony/report", () => {
     });
   });
 
-  it("declines on a Spam/Fraud summary with a declined disposition (Req 6.5)", async () => {
+  it("stores a Spam/Fraud summary with a declined disposition and no SWML (Req 17.4)", async () => {
     const response = await POST(
       buildRequest(WEBHOOK_SECRET, { risk_category: "fraud", risk_score: 95 }),
     );
 
-    expect(response.status).toBe(200);
-    const doc = await response.json();
-    // Decline uses the forwarding-inactive hangup shape (no connect).
-    expect(doc.sections.main.some((i: Record<string, unknown>) => "hangup" in i)).toBe(true);
-    expect(doc.sections.main.some((i: Record<string, unknown>) => "connect" in i)).toBe(false);
+    await expectNoSwml(response);
 
     expect(callRecordCreate.mock.calls[0][0].data.disposition).toBe("declined");
-    // Connecting is never attempted for a declined call.
-    expect(protectionNumberFindUnique).not.toHaveBeenCalled();
   });
 
-  it("records unscreened on a screening timeout and declines (Req 6.6)", async () => {
+  it("records unscreened on a screening timeout with no SWML (Req 6.6)", async () => {
     const response = await POST(
       buildRequest(WEBHOOK_SECRET, { timed_out: true }),
     );
 
-    expect(response.status).toBe(200);
-    const doc = await response.json();
-    expect(doc.sections.main.some((i: Record<string, unknown>) => "hangup" in i)).toBe(true);
+    await expectNoSwml(response);
 
     expect(callRecordCreate).toHaveBeenCalledTimes(1);
     expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
@@ -247,24 +259,149 @@ describe("POST /api/telephony/report", () => {
     expect(upsertArg.update).toEqual({ available: false });
     expect(upsertArg.create).toMatchObject({ callRecordId: "cr-1", available: false });
 
-    // A Known caller still connects despite the report failure.
-    const doc = await response.json();
-    expect(doc.sections.main).toEqual([
-      { answer: {} },
-      { connect: { to: PERSONAL_NUMBER } },
-    ]);
+    await expectNoSwml(response);
+  });
+});
+
+describe("POST /api/telephony/report, real post_prompt body", () => {
+  /** Body shaped like SignalWire's `post_conversation` callback. */
+  const realBody = (parsed: Record<string, unknown>) => ({
+    action: "post_conversation",
+    call_id: "inbound-call-9",
+    caller_id_number: CALLER,
+    call_start_date: 1_760_000_000_000_000,
+    post_prompt_data: { parsed: [parsed], raw: JSON.stringify(parsed) },
   });
 
-  it("declines gracefully when no Personal_Number is on file for a connect", async () => {
-    protectionNumberFindUnique.mockResolvedValue(null);
-
-    const response = await POST(
-      buildRequest(WEBHOOK_SECRET, { risk_category: "known", risk_score: 3 }),
+  const send = (parsed: Record<string, unknown>) =>
+    POST(
+      new Request(
+        `https://mabel.example.com/api/telephony/report?token=${WEBHOOK_SECRET}&senior=${SENIOR_ID}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(realBody(parsed)),
+        },
+      ),
     );
 
-    expect(response.status).toBe(200);
-    const doc = await response.json();
-    expect(doc.sections.main.some((i: Record<string, unknown>) => "connect" in i)).toBe(false);
-    expect(doc.sections.main.some((i: Record<string, unknown>) => "hangup" in i)).toBe(true);
+  it("stores a connected call", async () => {
+    const response = await send({
+      caller_name: "Dana",
+      purpose: "dentist appointment",
+      message: "none",
+      outcome: "connected",
+    });
+
+    await expectNoSwml(response);
+    expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+      seniorId: SENIOR_ID,
+      callerNumber: CALLER,
+      screeningOutcome: "connected",
+      riskCategory: "Allowed",
+      disposition: "connected",
+    });
+    expect(callRecordCreate.mock.calls[0][0].data.startedAt.toISOString()).toBe(
+      new Date(1_760_000_000_000).toISOString(),
+    );
+    const report = callReportCreate.mock.calls[0][0].data;
+    expect(report.statedPurpose).toBe("dentist appointment");
+    expect(report.reasonText).toContain("Caller: Dana");
+    expect(report.reasonText).not.toContain("Message:");
+    expect(sessionUpdateMany).toHaveBeenCalledWith({
+      where: { inboundCallId: "inbound-call-9", callRecordId: null },
+      data: { callRecordId: "cr-1" },
+    });
+  });
+
+  it("stores a message left by the caller", async () => {
+    await send({
+      caller_name: "Sam",
+      purpose: "returning a call",
+      message: "Please call me back at lunchtime.",
+      outcome: "message",
+    });
+
+    expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+      screeningOutcome: "message",
+      riskCategory: "Allowed",
+      disposition: "not_forwarded",
+    });
+    const report = callReportCreate.mock.calls[0][0].data;
+    expect(report.statedPurpose).toBe("returning a call");
+    expect(report.reasonText).toContain("Message: Please call me back at lunchtime.");
+    expect(report.reasonText).toContain("Outcome: message");
+  });
+
+  it.each([
+    ["spam", "Spam"],
+    ["fraud", "Fraud"],
+  ])("stores a %s call as declined", async (outcome, category) => {
+    await send({ caller_name: "none", purpose: "gift cards", message: "none", outcome });
+
+    expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+      screeningOutcome: outcome,
+      riskCategory: category,
+      disposition: "declined",
+    });
+    expect(callReportCreate.mock.calls[0][0].data).toMatchObject({
+      statedPurpose: "gift cards",
+      riskCategory: category,
+    });
+  });
+
+  it("still requires the token and a valid senior", async () => {
+    const bad = await POST(
+      new Request(`https://mabel.example.com/api/telephony/report?token=nope&senior=${SENIOR_ID}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(realBody({ outcome: "connected" })),
+      }),
+    );
+    expect(bad.status).toBe(403);
+
+    seniorFindUnique.mockResolvedValue(null);
+    const unknown = await send({ outcome: "connected" });
+    expect(unknown.status).toBe(400);
+    expect(callRecordCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/telephony/report, Call_Session link", () => {
+  const SPAM = { risk_category: "spam", risk_score: 90 };
+
+  it("links the unlinked Call_Session of the inbound call to the new Call_Record", async () => {
+    const response = await POST(buildRequest(WEBHOOK_SECRET, SPAM, { call: "inbound-call-1" }));
+
+    await expectNoSwml(response);
+    expect(sessionUpdateMany).toHaveBeenCalledTimes(1);
+    expect(sessionUpdateMany).toHaveBeenCalledWith({
+      where: { inboundCallId: "inbound-call-1", callRecordId: null },
+      data: { callRecordId: "cr-1" },
+    });
+  });
+
+  it("still succeeds when no session matches", async () => {
+    sessionUpdateMany.mockResolvedValue({ count: 0 });
+
+    const response = await POST(buildRequest(WEBHOOK_SECRET, SPAM, { call: "inbound-call-1" }));
+
+    await expectNoSwml(response);
+    expect(callRecordCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it("still succeeds when the link update throws", async () => {
+    sessionUpdateMany.mockRejectedValue(new Error("db down"));
+
+    const response = await POST(buildRequest(WEBHOOK_SECRET, SPAM, { call: "inbound-call-1" }));
+
+    await expectNoSwml(response);
+  });
+
+  it("skips the link when the call parameter is absent", async () => {
+    const response = await POST(buildRequest(WEBHOOK_SECRET, SPAM));
+
+    await expectNoSwml(response);
+    expect(sessionUpdateMany).not.toHaveBeenCalled();
   });
 });

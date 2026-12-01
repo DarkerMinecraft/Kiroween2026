@@ -18,6 +18,16 @@ const { prismaMock } = vi.hoisted(() => ({
     callRecord: {
       deleteMany: vi.fn(),
     },
+    callSession: {
+      findMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+    flaggedEvent: {
+      deleteMany: vi.fn(),
+    },
+    processedToolCall: {
+      deleteMany: vi.fn(),
+    },
   },
 }));
 
@@ -38,6 +48,12 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 beforeEach(() => {
   prismaMock.retentionConfig.findFirst.mockReset();
   prismaMock.callRecord.deleteMany.mockReset();
+  prismaMock.callSession.findMany.mockReset().mockResolvedValue([]);
+  prismaMock.callSession.deleteMany.mockReset().mockResolvedValue({ count: 0 });
+  prismaMock.flaggedEvent.deleteMany.mockReset().mockResolvedValue({ count: 0 });
+  prismaMock.processedToolCall.deleteMany
+    .mockReset()
+    .mockResolvedValue({ count: 0 });
 });
 
 afterEach(() => {
@@ -184,6 +200,112 @@ describe("deleteExpiredCallRecords", () => {
     expect(result.retentionDays).toBe(MAX_RETENTION_DAYS);
     expect(prismaMock.callRecord.deleteMany).toHaveBeenCalledWith({
       where: { startedAt: { lt: expectedCutoff } },
+    });
+  });
+});
+
+describe("deleteExpiredCallRecords: summaries, Flagged_Events and per-call data", () => {
+  const now = new Date("2026-06-15T00:00:00.000Z");
+  const cutoff = new Date(now.getTime() - 30 * MS_PER_DAY);
+
+  it("deletes ledger rows, flagged events, sessions, then records, in foreign key order", async () => {
+    prismaMock.retentionConfig.findFirst.mockResolvedValue({
+      retentionDays: 30,
+    });
+    prismaMock.callSession.findMany.mockResolvedValue([
+      { id: "s1" },
+      { id: "s2" },
+    ]);
+    prismaMock.processedToolCall.deleteMany.mockResolvedValue({ count: 5 });
+    prismaMock.flaggedEvent.deleteMany.mockResolvedValue({ count: 3 });
+    prismaMock.callSession.deleteMany.mockResolvedValue({ count: 2 });
+    prismaMock.callRecord.deleteMany.mockResolvedValue({ count: 2 });
+
+    const result = await deleteExpiredCallRecords(now, prismaMock);
+
+    const order = (fn: { mock: { invocationCallOrder: number[] } }) =>
+      fn.mock.invocationCallOrder[0];
+    // Ledger has no FK, so it goes while the session ids are known; events
+    // reference sessions; sessions reference records; the report cascades with
+    // the record.
+    expect(order(prismaMock.callSession.findMany)).toBeLessThan(
+      order(prismaMock.processedToolCall.deleteMany),
+    );
+    expect(order(prismaMock.processedToolCall.deleteMany)).toBeLessThan(
+      order(prismaMock.flaggedEvent.deleteMany),
+    );
+    expect(order(prismaMock.flaggedEvent.deleteMany)).toBeLessThan(
+      order(prismaMock.callSession.deleteMany),
+    );
+    expect(order(prismaMock.callSession.deleteMany)).toBeLessThan(
+      order(prismaMock.callRecord.deleteMany),
+    );
+
+    expect(prismaMock.processedToolCall.deleteMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { callSessionId: { in: ["s1", "s2"] } },
+          { processedAt: { lt: cutoff } },
+        ],
+      },
+    });
+    expect(prismaMock.flaggedEvent.deleteMany).toHaveBeenCalledWith({
+      where: { callSessionId: { in: ["s1", "s2"] } },
+    });
+    expect(prismaMock.callSession.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ["s1", "s2"] } },
+    });
+
+    expect(result).toMatchObject({
+      deletedCount: 2,
+      deletedFlaggedEvents: 3,
+      deletedToolCalls: 5,
+      deletedSessions: 2,
+    });
+  });
+
+  it("selects only sessions older than the cutoff or linked to an older record", async () => {
+    prismaMock.retentionConfig.findFirst.mockResolvedValue({
+      retentionDays: 30,
+    });
+    prismaMock.callRecord.deleteMany.mockResolvedValue({ count: 0 });
+
+    await deleteExpiredCallRecords(now, prismaMock);
+
+    // `lt` is strict, so rows at or inside the window are kept.
+    expect(prismaMock.callSession.findMany).toHaveBeenCalledWith({
+      where: {
+        OR: [
+          { createdAt: { lt: cutoff } },
+          { callRecord: { startedAt: { lt: cutoff } } },
+        ],
+      },
+      select: { id: true },
+    });
+    expect(prismaMock.callRecord.deleteMany).toHaveBeenCalledWith({
+      where: { startedAt: { lt: cutoff } },
+    });
+  });
+
+  it("deletes no session-scoped rows when nothing has expired", async () => {
+    prismaMock.retentionConfig.findFirst.mockResolvedValue({
+      retentionDays: 30,
+    });
+    prismaMock.callRecord.deleteMany.mockResolvedValue({ count: 0 });
+
+    const result = await deleteExpiredCallRecords(now, prismaMock);
+
+    expect(prismaMock.flaggedEvent.deleteMany).toHaveBeenCalledWith({
+      where: { callSessionId: { in: [] } },
+    });
+    expect(prismaMock.callSession.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: [] } },
+    });
+    expect(result).toMatchObject({
+      deletedCount: 0,
+      deletedFlaggedEvents: 0,
+      deletedToolCalls: 0,
+      deletedSessions: 0,
     });
   });
 });

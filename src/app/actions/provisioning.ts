@@ -27,6 +27,7 @@ import {
   PROVISIONING_STATES,
   type ProvisioningState,
 } from "@/lib/constants";
+import { inboundHandlerUrl } from "@/lib/telephony-urls";
 import {
   purchaseNumber,
   configureInboundHandler,
@@ -94,21 +95,6 @@ const defaultRegion = (): DefaultRegion =>
   (process.env.DEFAULT_PHONE_REGION as DefaultRegion | undefined) ?? "US";
 
 /**
- * Builds the SWML inbound-handler URL SignalWire POSTs to for each inbound
- * call: the app base URL + `/api/telephony/inbound`, carrying the shared-secret
- * token the route validates. The base URL is read from `APP_BASE_URL`, falling
- * back to `BETTER_AUTH_URL`.
- */
-const inboundHandlerUrl = (): string => {
-  const base = (process.env.APP_BASE_URL ?? process.env.BETTER_AUTH_URL ?? "")
-    .trim()
-    .replace(/\/+$/, "");
-  const token = process.env.TELEPHONY_WEBHOOK_SECRET ?? "";
-  const query = new URLSearchParams({ token });
-  return `${base}/api/telephony/inbound?${query.toString()}`;
-};
-
-/**
  * Provisions a Protection_Number for a Senior and routes its inbound calls to
  * the Mabel SWML endpoint.
  *
@@ -159,7 +145,25 @@ export const provisionProtectionNumber = async (
     const purchased = await purchaseNumber({
       areaCode: areaCode ?? DEFAULT_AREA_CODE,
     });
-    await configureInboundHandler(purchased.signalwireId, inboundHandlerUrl());
+
+    try {
+      await configureInboundHandler(
+        purchased.signalwireId,
+        `Mabel ${purchased.e164}`,
+        inboundHandlerUrl(),
+      );
+    } catch (error) {
+      // SignalWire rejected the handler update: report it and leave the
+      // provisioning state unchanged (Req 15.4).
+      if (error instanceof TelephonyError) {
+        return {
+          ok: false,
+          code: "telephony_error",
+          message: `Provisioning failed: ${error.message}`,
+        };
+      }
+      throw error;
+    }
 
     const record = await prisma.protectionNumber.upsert({
       where: { seniorId },
