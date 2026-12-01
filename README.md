@@ -159,8 +159,10 @@ readiness probes call it, and the image carries the deployed commit SHA (`GIT_SH
 `.github/workflows/deploy.yml` runs after the `CI` workflow succeeds on `main` (or manually). It builds the image in
 ACR, tags it with the commit SHA, and updates `ca-mabel`. It then polls `/api/health` and fails the job unless the new
 commit is serving with the database up. A final non-blocking step warns if the public domain does not answer. Login uses GitHub OIDC with no stored password or secret:
-the managed identity `id-github-deploy` has a federated credential for `repo:DarkerMinecraft/Kiroween2026:ref:refs/heads/main`
-and Contributor on `rg-mabel`. The repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
+the managed identity `id-github-deploy` has federated credentials for `main` and Contributor on `rg-mabel`. GitHub currently
+sends the immutable-ID subject (`repo:DarkerMinecraft@20930466/Kiroween2026@1448771109:ref:refs/heads/main`), so a
+credential exists for that form as well as the plain `repo:DarkerMinecraft/Kiroween2026:ref:refs/heads/main`. If
+login fails with `AADSTS700213`, compare the subject in the error with the credentials on the identity. The repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
 `AZURE_SUBSCRIPTION_ID` hold the (non-secret) identifiers. Runtime env vars are not part of the pipeline; use `push-env`.
 
 ## Authentication

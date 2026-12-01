@@ -82,6 +82,15 @@ const invalidInput = fc.oneof(
 );
 
 describe("Property 3: invalid caller numbers fall through to Unknown without mutation", () => {
+  // Regression: libphonenumber-js rewrote this 17-digit input into the valid
+  // number +861000000000 instead of rejecting it, so it must be caught by the
+  // explicit 15-digit limit. Found by the property below on a random CI seed.
+  it("rejects the over-long number libphonenumber-js would silently rewrite", () => {
+    expect(normalizeToE164("+86110001000000000", DEFAULT_REGION)).toEqual({
+      ok: false,
+    });
+  });
+
   it("returns a normalization failure for empty, malformed, and out-of-range inputs and never mutates the original", () => {
     fc.assert(
       fc.property(invalidInput, (rawInput) => {
