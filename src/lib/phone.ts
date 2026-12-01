@@ -70,6 +70,8 @@ export const normalizeToE164 = (
   const trimmed = input.trim();
   if (trimmed.length === 0) return { ok: false };
   if (!hasOnlyAllowedCharacters(trimmed)) return { ok: false };
+  // E.164 allows at most 15 digits.
+  if (trimmed.replace(/\D/g, "").length > 15) return { ok: false };
 
   const parsed = parsePhoneNumberFromString(trimmed, defaultRegion);
   if (!parsed || !parsed.isValid()) return { ok: false };

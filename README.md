@@ -29,6 +29,7 @@ A full-stack [Next.js](https://nextjs.org) app with authentication and a databas
    - `APP_BASE_URL` — the externally reachable base URL SignalWire calls back to; used to build the inbound SWML handler URL when provisioning a Protection_Number. Falls back to `BETTER_AUTH_URL` when unset.
    - `DEFAULT_PHONE_REGION` — ISO 3166-1 alpha-2 region (default `US`) applied when a caller number omits a country code during E.164 normalization.
    - `CRON_SECRET` — shared secret that gates the Call_Record retention cron endpoint (`/api/cron/retention`), supplied as an `Authorization: Bearer <secret>` header or a `?token=` query parameter; a mismatch or unset secret returns HTTP 403.
+   - `TRIAL_FORWARDING` — **demo-only; leave unset (disabled) in production.** When exactly `true`, a Senior whose subscription is in the `trial` state passes the forwarding gate without a Stripe subscription. Any other value, or unset, keeps trial Seniors inactive. Put a Senior in the trial state with `npm run set-trial -- <seniorEmail>`, which also refuses to run unless `TRIAL_FORWARDING=true`.
 3. Apply the database schema:
    ```bash
    npx prisma migrate dev
@@ -45,6 +46,7 @@ A full-stack [Next.js](https://nextjs.org) app with authentication and a databas
 - `npm run build` — production build.
 - `npm run start` — serve the production build.
 - `npm run lint` — run ESLint.
+- `npm run set-trial -- <seniorEmail>` — demo only: set a Senior to the trial state and recompute forwarding (requires `TRIAL_FORWARDING=true`).
 - `npx prisma migrate dev` — create/apply migrations.
 - `npx prisma generate` — regenerate the Prisma client.
 - `npx prisma studio` — browse the database.

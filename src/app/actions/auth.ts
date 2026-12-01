@@ -180,8 +180,11 @@ export const registerCaregiver = async (
     return { ok: false, field: "email", message: account.message };
 
   try {
-    await prisma.caregiverProfile.create({
-      data: { userId: account.userId },
+    // Upsert keyed on the unique userId keeps profile creation idempotent.
+    await prisma.caregiverProfile.upsert({
+      where: { userId: account.userId },
+      update: {},
+      create: { userId: account.userId },
     });
   } catch (error) {
     // Roll back the orphaned account so no User is left without a role row.

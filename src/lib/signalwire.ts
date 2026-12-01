@@ -17,6 +17,8 @@
  * of this module to avoid collision; this file holds only the REST wrapper.
  */
 
+import type { SwmlDocument } from "./swml";
+
 /**
  * Error thrown by every SignalWire REST wrapper function on failure.
  *
@@ -249,25 +251,137 @@ export const purchaseNumber = async ({
 /**
  * Points a purchased number's inbound voice handler at the Mabel SWML endpoint.
  *
- * Configures the number to POST inbound calls to `swmlUrl` so SignalWire routes
- * them to the application's call-handling route (Req 4.5). Throws a
- * {@link TelephonyError} on failure.
+ * Sets `call_handler` to `relay_script` with `call_relay_script_url` so
+ * SignalWire fetches SWML from the application's call-handling route
+ * (Req 15.1, 15.3). A non-empty `name` is always sent (Req 15.2). Throws a
+ * {@link TelephonyError} on failure, including a SignalWire rejection (Req 15.4).
  */
 export const configureInboundHandler = async (
   numberId: string,
+  name: string,
   swmlUrl: string,
 ): Promise<void> => {
   const operation = "configureInboundHandler";
   const config = resolveConfig(operation);
 
+  if (name.trim() === "") {
+    throw new TelephonyError(operation, "A non-empty phone number name is required");
+  }
+
   await signalwireFetch(operation, config, `/api/relay/rest/phone_numbers/${numberId}`, {
     method: "PUT",
     body: {
-      call_handler: "laml_webhooks",
-      call_receive_mode: "voice",
-      call_request_url: swmlUrl,
-      call_request_method: "POST",
+      name,
+      call_handler: "relay_script",
+      call_relay_script_url: swmlUrl,
     },
+  });
+};
+
+/**
+ * Looks up the SignalWire resource id of an owned number by its E.164 value.
+ *
+ * Returns `null` when the project owns no such number. Only an exact match on
+ * the returned `number` is accepted, so a loose provider filter cannot return
+ * the wrong id.
+ */
+export const findNumberIdByE164 = async (e164: string): Promise<string | null> => {
+  const operation = "findNumberIdByE164";
+  const config = resolveConfig(operation);
+
+  const query = new URLSearchParams({ filter_number: e164 });
+  const body = (await signalwireFetch(
+    operation,
+    config,
+    `/api/relay/rest/phone_numbers?${query.toString()}`,
+  )) as { data?: Array<{ id?: string; number?: string }> } | null;
+
+  const match = body?.data?.find((item) => item.number === e164 && item.id);
+  return match?.id ?? null;
+};
+
+/** Parameters for {@link dialCall}. */
+export interface DialCallParams {
+  readonly from: string;
+  readonly to: string;
+  readonly swml: SwmlDocument;
+  readonly statusUrl: string;
+  readonly statusEvents: readonly ("created" | "ringing" | "answered" | "ended")[];
+  readonly timeoutSeconds?: number;
+  readonly customVariables?: Record<string, string>;
+}
+
+/** Parameters for {@link playWhisper}. */
+export interface PlayWhisperParams {
+  readonly callId: string;
+  readonly text: string;
+  readonly controlId: string;
+}
+
+/**
+ * Places an outbound call with inline SWML via `POST /api/calling/calls`
+ * (`command: "dial"`). Returns the new call's id (Req 5.1, 10.2, 11.1).
+ */
+export const dialCall = async (params: DialCallParams): Promise<{ callId: string }> => {
+  const operation = "dialCall";
+  const config = resolveConfig(operation);
+
+  const dialParams: Record<string, unknown> = {
+    from: params.from,
+    to: params.to,
+    swml: params.swml,
+    status_url: params.statusUrl,
+    status_events: [...params.statusEvents],
+  };
+  if (params.timeoutSeconds !== undefined) dialParams.timeout = params.timeoutSeconds;
+  if (params.customVariables !== undefined) dialParams.custom_variables = params.customVariables;
+
+  const body = (await signalwireFetch(operation, config, "/api/calling/calls", {
+    method: "POST",
+    body: { command: "dial", params: dialParams },
+  })) as { id?: string } | null;
+
+  if (!body?.id) {
+    throw new TelephonyError(operation, "SignalWire dial response was missing a call id");
+  }
+
+  return { callId: body.id };
+};
+
+/**
+ * Plays TTS to one call leg only (`calling.play` with `direction: "listen"`),
+ * so only that leg hears it (Req 8.2).
+ */
+export const playWhisper = async ({
+  callId,
+  text,
+  controlId,
+}: PlayWhisperParams): Promise<void> => {
+  const operation = "playWhisper";
+  const config = resolveConfig(operation);
+
+  await signalwireFetch(operation, config, "/api/calling/calls", {
+    method: "POST",
+    body: {
+      command: "calling.play",
+      id: callId,
+      params: {
+        control_id: controlId,
+        play: [{ type: "tts", params: { text } }],
+        direction: "listen",
+      },
+    },
+  });
+};
+
+/** Ends a call leg by id (`calling.end`). */
+export const endCall = async (callId: string): Promise<void> => {
+  const operation = "endCall";
+  const config = resolveConfig(operation);
+
+  await signalwireFetch(operation, config, "/api/calling/calls", {
+    method: "POST",
+    body: { command: "calling.end", id: callId, params: {} },
   });
 };
 

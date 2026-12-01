@@ -33,15 +33,51 @@ export interface RetentionConfigInput {
 export interface RetentionResult {
   retentionDays: number;
   cutoff: Date;
+  /** Call_Records deleted (their CallReport summaries cascade with them). */
   deletedCount: number;
+  /** Flagged_Events deleted. */
+  deletedFlaggedEvents: number;
+  /** ProcessedToolCall ledger rows deleted. */
+  deletedToolCalls: number;
+  /** Call_Sessions deleted (this also removes `whisperBusyUntil` and the other per-call state). */
+  deletedSessions: number;
 }
+
+type CountResult = Promise<{ count: number }>;
 
 /** Minimal client surface the deletion step needs (eases testing). */
 export interface RetentionPrismaClient {
+  callSession: {
+    findMany: (args: {
+      where: {
+        OR: [
+          { createdAt: { lt: Date } },
+          { callRecord: { startedAt: { lt: Date } } },
+        ];
+      };
+      select: { id: true };
+    }) => Promise<{ id: string }[]>;
+    deleteMany: (args: { where: { id: { in: string[] } } }) => CountResult;
+  };
+  flaggedEvent: {
+    deleteMany: (args: {
+      where: { callSessionId: { in: string[] } };
+    }) => CountResult;
+  };
+  processedToolCall: {
+    deleteMany: (args: {
+      where: {
+        OR: [
+          { callSessionId: { in: string[] } },
+          { processedAt: { lt: Date } },
+        ];
+      };
+    }) => CountResult;
+  };
   callRecord: {
     deleteMany: (args: {
       where: { startedAt: { lt: Date } };
-    }) => Promise<{ count: number }>;
+    }) => CountResult;
   };
 }
 
@@ -89,9 +125,55 @@ export const deleteExpiredCallRecords = async (
   const retentionDays = resolveRetentionDays(config);
   const cutoff = retentionCutoff(now, retentionDays);
 
-  const { count } = await client.callRecord.deleteMany({
+  // Requirement 14.7: the retention job covers summaries (CallReport, removed
+  // with their CallRecord by cascade) and Flagged_Events. The per-call
+  // Call_Session state (including whisperBusyUntil) and the ProcessedToolCall
+  // ledger expire with the call too.
+  //
+  // Order matters for foreign keys:
+  //  - ProcessedToolCall has no FK to CallSession, so it must be deleted
+  //    while the session ids are still known, or the rows would be orphaned.
+  //  - FlaggedEvent references CallSession (Cascade), so it goes before it.
+  //  - CallSession references CallRecord (SetNull), so sessions go before
+  //    records; otherwise they would outlive the call they belong to.
+  //  - CallRecord last; its CallReport cascades.
+  // A session is expired when it, or the CallRecord it is linked to, is
+  // older than the cutoff. Sessions with no CallRecord expire on createdAt.
+  const expiredSessions = await client.callSession.findMany({
+    where: {
+      OR: [
+        { createdAt: { lt: cutoff } },
+        { callRecord: { startedAt: { lt: cutoff } } },
+      ],
+    },
+    select: { id: true },
+  });
+  const sessionIds = expiredSessions.map((session) => session.id);
+
+  const toolCalls = await client.processedToolCall.deleteMany({
+    where: {
+      OR: [
+        { callSessionId: { in: sessionIds } },
+        { processedAt: { lt: cutoff } },
+      ],
+    },
+  });
+  const flaggedEvents = await client.flaggedEvent.deleteMany({
+    where: { callSessionId: { in: sessionIds } },
+  });
+  const sessions = await client.callSession.deleteMany({
+    where: { id: { in: sessionIds } },
+  });
+  const records = await client.callRecord.deleteMany({
     where: { startedAt: { lt: cutoff } },
   });
 
-  return { retentionDays, cutoff, deletedCount: count };
+  return {
+    retentionDays,
+    cutoff,
+    deletedCount: records.count,
+    deletedFlaggedEvents: flaggedEvents.count,
+    deletedToolCalls: toolCalls.count,
+    deletedSessions: sessions.count,
+  };
 };

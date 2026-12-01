@@ -21,6 +21,8 @@ import { toast } from "sonner";
 import {
   addKnownContact,
   removeKnownContact,
+  setFamilyContact,
+  setPrimaryContact,
 } from "@/app/(dashboard)/caregiver/actions";
 import type { ActionResult } from "@/app/actions/known-contacts";
 import { Button } from "@/components/ui/button";
@@ -41,6 +43,8 @@ export interface KnownContactItem {
   readonly id: string;
   readonly e164Number: string;
   readonly displayName: string | null;
+  readonly isFamily: boolean;
+  readonly isPrimary: boolean;
 }
 
 /** Props for {@link KnownContactsManager}. */
@@ -103,6 +107,29 @@ export const KnownContactsManager = ({
         contactId,
       });
       reportResult(result, "Contact removed");
+    });
+  };
+
+  const handleFamily = (contactId: string, isFamily: boolean) => {
+    startTransition(async () => {
+      const result = await setFamilyContact({
+        caregiverUserId,
+        seniorId,
+        contactId,
+        isFamily,
+      });
+      reportResult(result, isFamily ? "Marked as family" : "Removed from family");
+    });
+  };
+
+  const handlePrimary = (contactId: string) => {
+    startTransition(async () => {
+      const result = await setPrimaryContact({
+        caregiverUserId,
+        seniorId,
+        contactId,
+      });
+      reportResult(result, "Primary family contact set");
     });
   };
 
@@ -175,6 +202,15 @@ export const KnownContactsManager = ({
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">
                   {contact.displayName ?? contact.e164Number}
+                  {contact.isPrimary ? (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      Primary family
+                    </span>
+                  ) : contact.isFamily ? (
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                      Family
+                    </span>
+                  ) : null}
                 </p>
                 {contact.displayName ? (
                   <p className="truncate text-xs text-muted-foreground">
@@ -182,14 +218,34 @@ export const KnownContactsManager = ({
                   </p>
                 ) : null}
               </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => handleRemove(contact.id)}
-                disabled={isPending}
-              >
-                Remove
-              </Button>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleFamily(contact.id, !contact.isFamily)}
+                  disabled={isPending}
+                >
+                  {contact.isFamily ? "Unmark family" : "Mark family"}
+                </Button>
+                {contact.isFamily && !contact.isPrimary ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handlePrimary(contact.id)}
+                    disabled={isPending}
+                  >
+                    Make primary
+                  </Button>
+                ) : null}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleRemove(contact.id)}
+                  disabled={isPending}
+                >
+                  Remove
+                </Button>
+              </div>
             </li>
           ))}
         </ul>

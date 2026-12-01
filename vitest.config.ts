@@ -14,6 +14,6 @@ export default defineConfig({
     // comment when they are added later.
     environment: "node",
     globals: true,
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    include: ["src/**/*.{test,spec}.{ts,tsx}", "scripts/**/*.{test,spec}.ts"],
   },
 });

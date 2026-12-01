@@ -24,6 +24,20 @@ import {
   type RemoveKnownContactInput,
 } from "@/app/actions/known-contacts";
 
+import {
+  addBlockedNumber as addBlockedNumberAction,
+  removeBlockedNumber as removeBlockedNumberAction,
+  type AddBlockedNumberInput,
+  type BlockedNumberResult,
+  type RemoveBlockedNumberInput,
+} from "@/app/actions/blocked-numbers";
+import {
+  setFamilyContact as setFamilyContactAction,
+  setPrimaryContact as setPrimaryContactAction,
+  type SetFamilyContactInput,
+  type SetPrimaryContactInput,
+} from "@/app/actions/known-contacts";
+
 /** The route whose RSC data is revalidated after a successful mutation. */
 const CAREGIVER_DASHBOARD_PATH = "/caregiver";
 
@@ -49,6 +63,42 @@ export const removeKnownContact = async (
   input: RemoveKnownContactInput,
 ): Promise<ActionResult> => {
   const result = await removeKnownContactAction(input);
+  if (result.ok) revalidatePath(CAREGIVER_DASHBOARD_PATH);
+  return result;
+};
+
+/** Blocks a number, then revalidates the dashboard on success (Req 2.1). */
+export const addBlockedNumber = async (
+  input: AddBlockedNumberInput,
+): Promise<BlockedNumberResult> => {
+  const result = await addBlockedNumberAction(input);
+  if (result.ok) revalidatePath(CAREGIVER_DASHBOARD_PATH);
+  return result;
+};
+
+/** Unblocks a number, then revalidates the dashboard on success (Req 2.3). */
+export const removeBlockedNumber = async (
+  input: RemoveBlockedNumberInput,
+): Promise<BlockedNumberResult> => {
+  const result = await removeBlockedNumberAction(input);
+  if (result.ok) revalidatePath(CAREGIVER_DASHBOARD_PATH);
+  return result;
+};
+
+/** Sets or clears the family flag, then revalidates on success (Req 12.1). */
+export const setFamilyContact = async (
+  input: SetFamilyContactInput,
+): Promise<ActionResult> => {
+  const result = await setFamilyContactAction(input);
+  if (result.ok) revalidatePath(CAREGIVER_DASHBOARD_PATH);
+  return result;
+};
+
+/** Sets the primary family contact, then revalidates on success (Req 12.3). */
+export const setPrimaryContact = async (
+  input: SetPrimaryContactInput,
+): Promise<ActionResult> => {
+  const result = await setPrimaryContactAction(input);
   if (result.ok) revalidatePath(CAREGIVER_DASHBOARD_PATH);
   return result;
 };

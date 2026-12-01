@@ -60,3 +60,8 @@ Adapted for Kiro from the Next.js rules published at https://cursor.directory/pl
   - Use only for Web API access in small components.
   - Avoid for data fetching or state management.
 - Follow Next.js docs for Data Fetching, Rendering, and Routing.
+
+## Dev server safety (learned live)
+
+- Never run `next build` (or `npx next build`) while `npm run dev` is running. Both write to `.next`, and the running dev server falls into a reload loop (the page reloads about 10 times a second). Check your work with `npx tsc --noEmit`, `npx eslint src scripts` and `npm test` instead. If a production build check is really needed, ask the user first.
+- After any Prisma schema change or `prisma generate`, tell the user to restart `npm run dev`. The cached Prisma client on `globalThis` keeps the old schema until a restart, and every query that touches the new fields fails.

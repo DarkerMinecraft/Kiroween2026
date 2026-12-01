@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // duplicate emails case-insensitively, delegate account creation to Better
 // Auth, and create exactly one profile row per account. These tests mock
 // `@/lib/auth` (auth.api.signUpEmail) and `@/lib/prisma` (user.findUnique /
-// user.delete, caregiverProfile.create, seniorProfile.create) so the pure
+// user.delete, caregiverProfile.upsert, seniorProfile.create) so the pure
 // validation and orchestration logic can be asserted without IO.
 // Validates: Requirements 1.2, 1.3, 1.5
 
@@ -23,7 +23,7 @@ const { authMock, prismaMock } = vi.hoisted(() => {
       delete: vi.fn(),
     },
     caregiverProfile: {
-      create: vi.fn(),
+      upsert: vi.fn(),
     },
     seniorProfile: {
       create: vi.fn(),
@@ -54,7 +54,7 @@ beforeEach(() => {
   // Default: no duplicate email, successful account + profile creation.
   prismaMock.user.findUnique.mockResolvedValue(null);
   prismaMock.user.delete.mockResolvedValue({});
-  prismaMock.caregiverProfile.create.mockResolvedValue({ id: "cg_1" });
+  prismaMock.caregiverProfile.upsert.mockResolvedValue({ id: "cg_1" });
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
 });
 
@@ -72,7 +72,7 @@ describe("registerCaregiver - email validation (Req 1.2)", () => {
       message: expect.any(String),
     });
     expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
-    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.upsert).not.toHaveBeenCalled();
   });
 
   it("rejects an email longer than 254 characters without creating an account", async () => {
@@ -87,7 +87,7 @@ describe("registerCaregiver - email validation (Req 1.2)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.field).toBe("email");
     expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
-    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.upsert).not.toHaveBeenCalled();
   });
 });
 
@@ -101,7 +101,7 @@ describe("registerCaregiver - password bounds (Req 1.2)", () => {
       message: expect.any(String),
     });
     expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
-    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.upsert).not.toHaveBeenCalled();
   });
 
   it("rejects a password longer than 128 characters without creating an account", async () => {
@@ -110,7 +110,7 @@ describe("registerCaregiver - password bounds (Req 1.2)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.field).toBe("password");
     expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
-    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.upsert).not.toHaveBeenCalled();
   });
 
   it("accepts the 8- and 128-character password boundaries", async () => {
@@ -142,7 +142,7 @@ describe("registerCaregiver - duplicate email (Req 1.5)", () => {
       select: { id: true },
     });
     expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
-    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.upsert).not.toHaveBeenCalled();
     expect(prismaMock.user.delete).not.toHaveBeenCalled();
   });
 });
@@ -161,9 +161,11 @@ describe("registerCaregiver - success and role assignment (Req 1.3)", () => {
         password: "a-good-password",
       },
     });
-    expect(prismaMock.caregiverProfile.create).toHaveBeenCalledTimes(1);
-    expect(prismaMock.caregiverProfile.create).toHaveBeenCalledWith({
-      data: { userId: "u_new" },
+    expect(prismaMock.caregiverProfile.upsert).toHaveBeenCalledTimes(1);
+    expect(prismaMock.caregiverProfile.upsert).toHaveBeenCalledWith({
+      where: { userId: "u_new" },
+      update: {},
+      create: { userId: "u_new" },
     });
     // The Caregiver role is the only profile row created; no Senior row.
     expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
@@ -171,11 +173,22 @@ describe("registerCaregiver - success and role assignment (Req 1.3)", () => {
 
   it("removes the orphaned account when the CaregiverProfile write fails (no partial writes)", async () => {
     resolveSignUp("u_orphan");
-    prismaMock.caregiverProfile.create.mockRejectedValue(new Error("db down"));
+    prismaMock.caregiverProfile.upsert.mockRejectedValue(new Error("db down"));
 
     await expect(registerCaregiver(validInput)).rejects.toThrow("db down");
 
     expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "u_orphan" } });
+  });
+});
+
+describe("registerCaregiver - idempotency", () => {
+  it("writes the profile with an upsert keyed on userId, never a plain create", async () => {
+    resolveSignUp("u_idem");
+    await registerCaregiver(validInput);
+    await registerCaregiver(validInput);
+
+    for (const [arg] of prismaMock.caregiverProfile.upsert.mock.calls)
+      expect(arg.where).toEqual({ userId: "u_idem" });
   });
 });
 
@@ -188,7 +201,7 @@ describe("createSeniorProfile - role assignment (Req 1.3/1.4)", () => {
 
     expect(result).toEqual({ ok: true, profileId: "sen_42" });
     expect(prismaMock.seniorProfile.create).toHaveBeenCalledTimes(1);
-    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.upsert).not.toHaveBeenCalled();
   });
 
   it("rejects a duplicate email case-insensitively before creating an account", async () => {

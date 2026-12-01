@@ -4,7 +4,8 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { signIn, signUp } from "@/lib/auth-client";
+import { signIn } from "@/lib/auth-client";
+import { registerCaregiver } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -66,10 +67,25 @@ const LoginForm = () => {
 
   const handleSignUp = async () => {
     setLoading(true);
-    const { error } = await signUp.email({ name, email, password });
+    // registerCaregiver creates the account and its CaregiverProfile together
+    // (rolling the account back if the profile write fails); it sets no
+    // session cookie, so sign in afterwards.
+    try {
+      const result = await registerCaregiver({ name, email, password });
+      if (!result.ok) {
+        setLoading(false);
+        toast.error(result.message);
+        return;
+      }
+    } catch {
+      setLoading(false);
+      toast.error("Sign up failed. Please try again.");
+      return;
+    }
+    const { error } = await signIn.email({ email, password });
     setLoading(false);
     if (error) {
-      toast.error(error.message ?? "Sign up failed");
+      toast.error(error.message ?? "Account created, but sign in failed");
       return;
     }
     toast.success("Account created");

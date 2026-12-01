@@ -50,7 +50,7 @@ Caregivers mark which saved contacts are family who can be pulled into calls, an
 
 ## Hard rules
 
-- Use exactly the verified settings in the steering doc: listener on the caller's inbound leg, `customer_role: "local-caller"`, `params.idle_timeout_ms: 700`, whispers via REST `calling.play` with `direction: "listen"` on the senior's leg, and the listener prompt rules.
+- Use exactly the verified settings in the steering doc: listener on the caller's inbound leg, `customer_role: "remote-caller"`, `params.idle_timeout_ms: 700`, whispers via REST `calling.play` with `direction: "listen"` on the senior's leg, and the listener prompt rules.
 - `add_family` may only dial numbers on that senior's own family list, never a number spoken during the call.
 - Whispers only ever go to the senior's leg. A tool call for one call must never affect another senior's call.
 - AI-written replies pass a safety filter that blocks any advice to send money, buy gift cards, or share codes or personal details.

@@ -78,7 +78,7 @@
 | T5 | ✅ Pass | Maria's phone rang 3.7 s after the request; she joined the call ~6 s after answering |
 | T6 | ✅ Pass | The senior hanging up ends every leg; the end-of-call summary arrives as a separate callback |
 | T7 | Not needed | T2 passed, so no coach leg |
-| T8 | Not yet tested | Screener → conference hand-off, to be built with Kiro |
+| T8 | ✅ Pass | Screener → conference hand-off tested on a real call (rows 1-5). See `docs/live-call-protection-checklist.md`, section 6.3 |
 
 ### Problems found and fixed during the spike
 

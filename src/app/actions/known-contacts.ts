@@ -34,7 +34,12 @@ const MAX_DISPLAY_NAME_LENGTH = 100;
 const UNIQUE_CONSTRAINT_CODE = "P2002";
 
 /** Fields a typed failure can point the UI at. */
-export type KnownContactField = "number" | "displayName" | "contactId" | "authorization";
+export type KnownContactField =
+  | "number"
+  | "displayName"
+  | "contactId"
+  | "authorization"
+  | "primary";
 
 /**
  * Discriminated-union result returned by both actions. On success the UI
@@ -220,4 +225,106 @@ export const removeKnownContact = async (
   }
 
   return { ok: true };
+};
+
+/** Input for {@link setFamilyContact}. */
+export interface SetFamilyContactInput {
+  readonly caregiverUserId: string;
+  readonly seniorId: string;
+  readonly contactId: string;
+  readonly isFamily: boolean;
+}
+
+/** Input for {@link setPrimaryContact}. */
+export interface SetPrimaryContactInput {
+  readonly caregiverUserId: string;
+  readonly seniorId: string;
+  readonly contactId: string;
+}
+
+/** Returns an authorization failure when the Care_Link is missing, else `null`. */
+const checkCareLink = async (
+  caregiverUserId: string,
+  seniorId: string,
+): Promise<ActionFailure | null> => {
+  try {
+    await assertCareLink(caregiverUserId, seniorId);
+    return null;
+  } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return {
+        ok: false,
+        field: "authorization",
+        message: "You are not linked to that senior.",
+      };
+    }
+    throw error;
+  }
+};
+
+const contactNotFound = (): ActionFailure => ({
+  ok: false,
+  field: "contactId",
+  message: "That contact could not be found.",
+});
+
+/**
+ * Marks or unmarks a Saved_Contact as a Family_Contact (Req 12.1, 12.2).
+ * Unmarking also clears the primary flag in the same write. The update is
+ * scoped to `(id, seniorId)` so another Senior's contact is never touched.
+ */
+export const setFamilyContact = async (
+  input: SetFamilyContactInput,
+): Promise<ActionResult> => {
+  const { caregiverUserId, seniorId, contactId, isFamily } = input;
+
+  const denied = await checkCareLink(caregiverUserId, seniorId);
+  if (denied) return denied;
+
+  const { count } = await prisma.knownContact.updateMany({
+    where: { id: contactId, seniorId },
+    data: isFamily ? { isFamily: true } : { isFamily: false, isPrimary: false },
+  });
+
+  return count === 0 ? contactNotFound() : { ok: true };
+};
+
+/**
+ * Marks a Family_Contact as the Primary_Family_Contact (Req 12.3, 12.4, 12.6).
+ * In one transaction it verifies the contact is a Family_Contact of this
+ * Senior, clears the primary flag on all the Senior's contacts, then sets it
+ * on the chosen one, so at most one primary exists afterwards.
+ */
+export const setPrimaryContact = async (
+  input: SetPrimaryContactInput,
+): Promise<ActionResult> => {
+  const { caregiverUserId, seniorId, contactId } = input;
+
+  const denied = await checkCareLink(caregiverUserId, seniorId);
+  if (denied) return denied;
+
+  return prisma.$transaction(async (tx): Promise<ActionResult> => {
+    const contact = await tx.knownContact.findFirst({
+      where: { id: contactId, seniorId },
+      select: { isFamily: true },
+    });
+    if (!contact) return contactNotFound();
+    if (!contact.isFamily) {
+      return {
+        ok: false,
+        field: "primary",
+        message: "Only a family contact can be the primary contact.",
+      };
+    }
+
+    await tx.knownContact.updateMany({
+      where: { seniorId, isPrimary: true },
+      data: { isPrimary: false },
+    });
+    await tx.knownContact.update({
+      where: { id: contactId },
+      data: { isPrimary: true },
+    });
+    return { ok: true };
+  });
 };
