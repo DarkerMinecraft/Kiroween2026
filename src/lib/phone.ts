@@ -44,6 +44,9 @@ const ALLOWED_PHONE_INPUT = /^\+?[0-9 ()-]+$/;
 /** A fully normalized E.164 value: a leading plus and 1-15 digits (Req 11.1). */
 const E164_PATTERN = /^\+[1-9][0-9]{0,14}$/;
 
+/** Maximum number of digits in an E.164 number, excluding the plus sign. */
+const MAX_E164_DIGITS = 15;
+
 const hasOnlyAllowedCharacters = (input: string): boolean => {
   if (!ALLOWED_PHONE_INPUT.test(input)) return false;
   // A plus sign is only allowed as the single leading character.
@@ -72,6 +75,14 @@ export const normalizeToE164 = (
   if (!hasOnlyAllowedCharacters(trimmed)) return { ok: false };
   // E.164 allows at most 15 digits.
   if (trimmed.replace(/\D/g, "").length > 15) return { ok: false };
+
+  // E.164 allows at most 15 digits. libphonenumber-js does not reject longer
+  // international input: it silently rewrites it into a different, shorter
+  // number that passes validation (e.g. "+86110001000000000" -> "+861000000000"),
+  // which could wrongly match a Known_Contact. Reject it before parsing.
+  if (trimmed.startsWith("+") && trimmed.replace(/\D/g, "").length > MAX_E164_DIGITS) {
+    return { ok: false };
+  }
 
   const parsed = parsePhoneNumberFromString(trimmed, defaultRegion);
   if (!parsed || !parsed.isValid()) return { ok: false };
