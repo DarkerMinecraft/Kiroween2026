@@ -22,6 +22,10 @@
 
 import { createSeniorProfile as createSeniorAccount } from "@/app/actions/auth";
 import { prisma } from "@/lib/prisma";
+import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
+
+const defaultRegion = (): DefaultRegion =>
+  (process.env.DEFAULT_PHONE_REGION as DefaultRegion | undefined) ?? "US";
 
 /** Maximum number of active Care_Links one Caregiver may hold (Req 2.2, 2.3). */
 const MAX_ACTIVE_CARE_LINKS = 50;
@@ -49,6 +53,8 @@ export interface CreateSeniorProfileInput {
   readonly email: string;
   readonly password: string;
   readonly name: string;
+  /** The Senior's Personal_Number as typed; stored in E.164 form (Req 1.2). */
+  readonly personalNumber: string;
 }
 
 /** Input to {@link removeCareLink}. */
@@ -101,6 +107,15 @@ export const createSeniorProfile = async (
       message: "Account is not a caregiver",
     };
 
+  // Reject an unusable Personal_Number before any write (Req 1.4).
+  const normalized = normalizeToE164(input.personalNumber ?? "", defaultRegion());
+  if (!normalized.ok)
+    return {
+      ok: false,
+      field: "personalNumber",
+      message: "The personal number must be a valid phone number.",
+    };
+
   // Pre-check the cap before creating any account so a full Caregiver never
   // produces an orphan Senior (Req 2.3: existing links retained, no mutation).
   const activeBefore = await prisma.careLink.count({
@@ -113,56 +128,20 @@ export const createSeniorProfile = async (
       message: "Maximum linked seniors reached",
     };
 
+  // Delegate: the profile, Personal_Number and Care_Link are written in one
+  // transaction (with the cap re-checked inside it), and the just-created
+  // account is removed if that transaction fails, so nothing partial survives
+  // (Req 1.7). A duplicate email surfaces as `field: "email"` (Req 1.5).
   const account = await createSeniorAccount({
     email: input.email,
     password: input.password,
     name: input.name,
+    personalNumber: normalized.e164,
+    careLink: { caregiverId, maxActiveLinks: MAX_ACTIVE_CARE_LINKS },
   });
   if (!account.ok) return account;
 
-  const seniorId = account.profileId;
-
-  try {
-    await prisma.$transaction(async (tx) => {
-      // Re-count inside the transaction so the cap check and the link insert
-      // are atomic: an over-cap request throws here and rolls back the insert,
-      // leaving the Caregiver's existing links unchanged (Req 2.3).
-      const activeCount = await tx.careLink.count({
-        where: { caregiverId, active: true },
-      });
-      if (activeCount >= MAX_ACTIVE_CARE_LINKS)
-        throw new Error("CARE_LINK_CAP_EXCEEDED");
-
-      await tx.careLink.create({
-        data: { caregiverId, seniorId, active: true },
-      });
-    });
-  } catch (error) {
-    // The link write failed (cap race or DB error): remove the orphan Senior
-    // account so the over-cap request mutates nothing observable (Req 2.3).
-    // Deleting the User cascades to its SeniorProfile (onDelete: Cascade).
-    try {
-      const senior = await prisma.seniorProfile.findUnique({
-        where: { id: seniorId },
-        select: { userId: true },
-      });
-      if (senior)
-        await prisma.user.delete({ where: { id: senior.userId } });
-    } catch {
-      // Best-effort rollback; swallow cleanup errors so the original cause
-      // (cap exceeded or DB error) is the failure the caller observes.
-    }
-
-    if (error instanceof Error && error.message === "CARE_LINK_CAP_EXCEEDED")
-      return {
-        ok: false,
-        field: "caregiverUserId",
-        message: "Maximum linked seniors reached",
-      };
-    throw error;
-  }
-
-  return { ok: true, seniorId };
+  return { ok: true, seniorId: account.profileId };
 };
 
 /**

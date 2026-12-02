@@ -75,6 +75,7 @@ export type ListSubscriptionsResult =
 /** Stable failure codes callers can switch on without string matching. */
 export type ActionErrorCode =
   | "not_authorized"
+  | "caregiver_number_required"
   | "subscription_exists"
   | "no_subscription"
   | "billing_failed";
@@ -176,6 +177,19 @@ export const subscribeFamilyPlan = async (
       ok: false,
       code: "not_authorized",
       message: "You are not linked to this senior.",
+    };
+  }
+
+  // Req 6.11: the acting Caregiver must have a saved contact number so someone
+  // can be called. Checked before any read-for-write or Stripe call.
+  const contactNumberCount = await prisma.caregiverContactNumber.count({
+    where: { caregiverId: caregiver.id },
+  });
+  if (contactNumberCount === 0) {
+    return {
+      ok: false,
+      code: "caregiver_number_required",
+      message: "Add a contact number before subscribing.",
     };
   }
 

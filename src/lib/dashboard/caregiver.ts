@@ -22,6 +22,46 @@ import {
   type SubscriptionState,
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { loadEscalationTarget } from "@/lib/escalation";
+import {
+  deriveSubscriptionState,
+  isForwardingActive,
+  type SubscriptionStateInput,
+} from "@/lib/screening";
+import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
+import {
+  deriveUnmetConditions,
+  type UnmetCondition,
+} from "@/lib/dashboard/forwarding-conditions";
+import {
+  deriveSetupChecklist,
+  type ChecklistStep,
+} from "@/lib/dashboard/setup-checklist";
+import { deriveSeniorStatus } from "@/lib/dashboard/senior-status";
+import type { SeniorStatus } from "@/lib/constants";
+
+/** Default Family_Plan monthly price in cents. */
+export const DEFAULT_FAMILY_PRICE_CENTS = 1499;
+
+/** A Caregiver_Contact_Number prepared for display; the raw number is never exposed. */
+export interface CaregiverContactNumberView {
+  readonly id: string;
+  readonly label: string | null;
+  readonly isPrimary: boolean;
+  /** Masked to the last 4 digits. */
+  readonly maskedNumber: string;
+}
+
+/**
+ * Resolves the Family_Plan price from `STRIPE_FAMILY_PRICE_CENTS`, falling back
+ * to {@link DEFAULT_FAMILY_PRICE_CENTS} when unset or not a positive integer.
+ */
+export const resolveFamilyPlanPriceCents = (): number => {
+  const raw = process.env.STRIPE_FAMILY_PRICE_CENTS?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return DEFAULT_FAMILY_PRICE_CENTS;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : DEFAULT_FAMILY_PRICE_CENTS;
+};
 
 /** A single linked Senior shown in the dashboard's Senior list (Req 9.1). */
 export interface LinkedSenior {
@@ -114,6 +154,20 @@ export interface SeniorDetail {
   readonly blockedNumbers: readonly BlockedNumberView[];
   readonly protectionNumber: ProtectionNumberView;
   readonly subscription: SubscriptionView;
+  /** Masked Personal_Number, or `null` when none is saved. */
+  readonly maskedPersonalNumber: string | null;
+  /** Whether the Forwarding_Gate is currently open for this Senior. */
+  readonly forwardingActive: boolean;
+  /** Forwarding_Gate conditions that are not met (empty when active). */
+  readonly unmetConditions: readonly UnmetCondition[];
+  readonly checklist: readonly ChecklistStep[];
+  readonly status: SeniorStatus;
+  /** Masked Escalation_Target, or `null` when none resolves. */
+  readonly maskedEscalationTarget: string | null;
+  /** The acting Caregiver's contact numbers (masked). */
+  readonly caregiverContactNumbers: readonly CaregiverContactNumberView[];
+  /** Family_Plan monthly price in cents. */
+  readonly familyPlanPriceCents: number;
 }
 
 /**
@@ -185,6 +239,30 @@ export const loadLinkedSeniors = async (
 };
 
 /**
+ * Loads the Caregiver's own contact numbers (masked), oldest first. Returns an
+ * empty array when the account has no CaregiverProfile.
+ */
+export const loadCaregiverContactNumbers = async (
+  caregiverUserId: string,
+): Promise<readonly CaregiverContactNumberView[]> => {
+  const caregiver = await prisma.caregiverProfile.findUnique({
+    where: { userId: caregiverUserId },
+    select: {
+      contactNumbers: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, e164Number: true, label: true, isPrimary: true },
+      },
+    },
+  });
+  return (caregiver?.contactNumbers ?? []).map((number) => ({
+    id: number.id,
+    label: number.label ?? null,
+    isPrimary: number.isPrimary,
+    maskedNumber: maskPhoneNumber(number.e164Number),
+  }));
+};
+
+/**
  * Loads the full dashboard detail for a single Senior the Caregiver has
  * selected, scoped by {@link assertCareLink} (Req 9.3, 9.4).
  *
@@ -208,11 +286,19 @@ export const loadSeniorDetail = async (
     select: {
       id: true,
       user: { select: { name: true, email: true } },
+      personalNumber: true,
       protectionNumber: {
-        select: { provisioningState: true, e164Number: true },
+        select: { provisioningState: true, e164Number: true, personalNumber: true },
       },
       subscription: {
         select: { state: true, monthlyPriceCents: true },
+      },
+      consent: { select: { withdrawn: true } },
+      partnerMembership: {
+        select: {
+          active: true,
+          partner: { select: { subscription: { select: { state: true } } } },
+        },
       },
       knownContacts: {
         orderBy: { createdAt: "asc" },
@@ -272,12 +358,42 @@ export const loadSeniorDetail = async (
     throw new Error(`Senior ${seniorId} not found after care-link assertion`);
   }
 
+  const provisioningState = senior.protectionNumber
+    ? toProvisioningState(senior.protectionNumber.provisioningState)
+    : PROVISIONING_STATES.none;
+  const hasValidConsent = senior.consent != null && !senior.consent.withdrawn;
+  const subscriptionState: SubscriptionStateInput = deriveSubscriptionState({
+    subscription: senior.subscription ?? null,
+    partnerMembership: senior.partnerMembership ?? null,
+  });
+  const forwardingActive = isForwardingActive({ hasValidConsent, subscriptionState });
+  const personalNumber =
+    senior.personalNumber || senior.protectionNumber?.personalNumber || null;
+  const [caregiverContactNumbers, escalationTarget] = await Promise.all([
+    loadCaregiverContactNumbers(caregiverUserId),
+    loadEscalationTarget(seniorId),
+  ]);
+
   return {
     senior: {
       id: senior.id,
       name: senior.user.name ?? null,
       email: senior.user.email,
     },
+    maskedPersonalNumber: personalNumber ? maskPhoneNumber(personalNumber) : null,
+    forwardingActive,
+    unmetConditions: deriveUnmetConditions(hasValidConsent, subscriptionState),
+    checklist: deriveSetupChecklist({
+      personalNumber,
+      provisioningState,
+      hasValidConsent,
+      subscriptionState,
+      contactNumberCount: caregiverContactNumbers.length,
+    }),
+    status: deriveSeniorStatus({ forwardingActive, provisioningState, subscriptionState }),
+    maskedEscalationTarget: escalationTarget ? maskPhoneNumber(escalationTarget) : null,
+    caregiverContactNumbers,
+    familyPlanPriceCents: resolveFamilyPlanPriceCents(),
     callRecords: senior.callRecords.map((record) => ({
       id: record.id,
       callerNumber: record.callerNumber,
@@ -316,9 +432,7 @@ export const loadSeniorDetail = async (
       e164Number: blocked.e164Number,
     })),
     protectionNumber: {
-      provisioningState: senior.protectionNumber
-        ? toProvisioningState(senior.protectionNumber.provisioningState)
-        : PROVISIONING_STATES.none,
+      provisioningState,
       e164Number: senior.protectionNumber?.e164Number ?? null,
     },
     subscription: {
@@ -326,4 +440,51 @@ export const loadSeniorDetail = async (
       monthlyPriceCents: senior.subscription?.monthlyPriceCents ?? null,
     },
   };
+};
+
+/**
+ * Loads the status badge value for each of the Caregiver's actively linked
+ * Seniors, keyed by `SeniorProfile.id`. Reads only the fields the badge needs,
+ * scoped to the Caregiver's active Care_Links (Req 8.1, 8.3).
+ */
+export const loadLinkedSeniorStatuses = async (
+  caregiverUserId: string,
+): Promise<Readonly<Record<string, SeniorStatus>>> => {
+  const links = await prisma.careLink.findMany({
+    where: { active: true, caregiver: { userId: caregiverUserId } },
+    select: {
+      senior: {
+        select: {
+          id: true,
+          protectionNumber: { select: { provisioningState: true } },
+          subscription: { select: { state: true, monthlyPriceCents: true } },
+          consent: { select: { withdrawn: true } },
+          partnerMembership: {
+            select: {
+              active: true,
+              partner: { select: { subscription: { select: { state: true } } } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const statuses: Record<string, SeniorStatus> = {};
+  for (const { senior } of links) {
+    const provisioningState = senior.protectionNumber
+      ? toProvisioningState(senior.protectionNumber.provisioningState)
+      : PROVISIONING_STATES.none;
+    const hasValidConsent = senior.consent != null && !senior.consent.withdrawn;
+    const subscriptionState: SubscriptionStateInput = deriveSubscriptionState({
+      subscription: senior.subscription ?? null,
+      partnerMembership: senior.partnerMembership ?? null,
+    });
+    statuses[senior.id] = deriveSeniorStatus({
+      forwardingActive: isForwardingActive({ hasValidConsent, subscriptionState }),
+      provisioningState,
+      subscriptionState,
+    });
+  }
+  return statuses;
 };

@@ -1,0 +1,183 @@
+"use client";
+
+import { useState } from "react";
+import {
+  getProtectionNumber,
+  releaseNumber,
+  sendTestAlert,
+  sendTestCall,
+} from "@/app/(dashboard)/caregiver/actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
+import { ActionError } from "./action-error";
+import { ConfirmActionButton } from "./confirm-action-button";
+import { useDashboardAction } from "./use-dashboard-action";
+
+const INPUT = "h-11 rounded-xl bg-card px-3.5 text-base";
+const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
+const PRIMARY = `${PILL} bg-navy text-white hover:bg-ink`;
+const SECONDARY = `${PILL} border-line bg-card text-ink`;
+const MONO_LABEL = "font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase";
+
+export interface ProtectionNumberControlsProps {
+  readonly seniorId: string;
+  readonly provisioningState: string;
+  readonly protectionNumber: string | null;
+  readonly hasPersonalNumber: boolean;
+  /** Masked Escalation_Target; the test alert is offered only when one exists. */
+  readonly maskedEscalationTarget: string | null;
+}
+
+/**
+ * Get / copy / release the Protection_Number, plus Send test call and Send test
+ * alert. The number is shown masked to its last 4 digits; Copy still copies
+ * the full number so the Caregiver can set up call forwarding.
+ */
+export const ProtectionNumberControls = ({
+  seniorId,
+  provisioningState,
+  protectionNumber,
+  hasPersonalNumber,
+  maskedEscalationTarget,
+}: ProtectionNumberControlsProps) => {
+  const provision = useDashboardAction();
+  const testCall = useDashboardAction();
+  const testAlert = useDashboardAction();
+  const [areaCode, setAreaCode] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [testNotice, setTestNotice] = useState<string | null>(null);
+
+  const isActive = provisioningState === "active" && protectionNumber !== null;
+  const isBusy = provision.isPending || provisioningState === "provisioning";
+  const hasFailed = provision.failure !== null || provisioningState === "failed";
+
+  const copy = async () => {
+    if (!protectionNumber) return;
+    try {
+      await navigator.clipboard.writeText(protectionNumber);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  if (isActive) {
+    return (
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <p className={MONO_LABEL}>Protection number</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-base">{maskPhoneNumber(protectionNumber)}</span>
+            <Button variant="outline" className={SECONDARY} onClick={copy}>
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+          <p className="text-[13px] leading-normal text-muted-foreground">
+            On the senior&apos;s phone, turn on call forwarding to this number so
+            incoming calls are screened first.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className={SECONDARY}
+            disabled={testCall.isPending}
+            onClick={() => {
+              setTestNotice(null);
+              testCall.run(
+                () => sendTestCall({ seniorId }),
+                () => setTestNotice("Test call placed."),
+              );
+            }}
+          >
+            {testCall.isPending ? "Calling…" : "Send test call"}
+          </Button>
+          <Button
+            variant="outline"
+            className={SECONDARY}
+            disabled={testAlert.isPending || maskedEscalationTarget === null}
+            onClick={() => {
+              setTestNotice(null);
+              testAlert.run(
+                () => sendTestAlert({ seniorId }),
+                () => setTestNotice("Test alert placed."),
+              );
+            }}
+          >
+            {testAlert.isPending ? "Calling…" : "Send test alert"}
+          </Button>
+          <ConfirmActionButton
+            label="Release number"
+            title="Release protection number?"
+            description="Call protection stops for this senior and the number is returned. You can get a new number later."
+            confirmLabel="Release number"
+            action={() => releaseNumber({ seniorId })}
+          />
+        </div>
+        {maskedEscalationTarget === null ? (
+          <p className="text-[13px] text-muted-foreground">
+            Add a caregiver contact number or a primary family contact to send a
+            test alert.
+          </p>
+        ) : null}
+        {testNotice ? (
+          <p role="status" className="font-mono text-xs tracking-[0.08em] text-lamp-text uppercase">
+            {testNotice}
+          </p>
+        ) : null}
+        <ActionError failure={testCall.failure} />
+        <ActionError failure={testAlert.failure} />
+        <ActionError failure={provision.failure} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className={MONO_LABEL}>Protection number</p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div className="space-y-2">
+          <Label htmlFor={`area-code-${seniorId}`}>Area code (optional)</Label>
+          <Input
+            id={`area-code-${seniorId}`}
+            value={areaCode}
+            onChange={(e) => setAreaCode(e.target.value.replace(/\D/g, "").slice(0, 3))}
+            inputMode="numeric"
+            maxLength={3}
+            placeholder="415"
+            className={`${INPUT} sm:w-28`}
+          />
+        </div>
+        <Button
+          className={PRIMARY}
+          disabled={isBusy || !hasPersonalNumber}
+          onClick={() =>
+            provision.run(() =>
+              getProtectionNumber({
+                seniorId,
+                areaCode: areaCode === "" ? undefined : areaCode,
+              }),
+            )
+          }
+        >
+          {isBusy ? "Provisioning…" : hasFailed ? "Try again" : "Get protection number"}
+        </Button>
+      </div>
+      {!hasPersonalNumber ? (
+        <p className="text-[13px] text-muted-foreground">
+          Save the senior&apos;s personal number first.
+        </p>
+      ) : null}
+      {provisioningState === "failed" && !provision.failure ? (
+        <p role="alert" className="text-xs text-destructive">
+          We could not get a protection number. Please try again.
+        </p>
+      ) : null}
+      <ActionError failure={provision.failure} />
+    </div>
+  );
+};

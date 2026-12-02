@@ -52,6 +52,7 @@ const LoginForm = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleSignIn = async () => {
@@ -77,7 +78,12 @@ const LoginForm = () => {
     // CaregiverProfile in one step. Without that profile `resolveRole` returns
     // null and the Caregiver_Dashboard redirects back to `/`, so a client-only
     // `signUp.email` would leave the new account unable to reach any dashboard.
-    const result = await registerCaregiver({ name, email, password });
+    const result = await registerCaregiver({
+      name,
+      email,
+      password,
+      contactNumber,
+    });
     if (!result.ok) {
       setLoading(false);
       toast.error(result.message);
@@ -156,6 +162,22 @@ const LoginForm = () => {
             placeholder="••••••••"
           />
         </div>
+        {isSignUp && (
+          <div className="space-y-2">
+            <Label htmlFor="contactNumber">Your phone number</Label>
+            <Input
+              id="contactNumber"
+              type="tel"
+              className={inputClass}
+              value={contactNumber}
+              onChange={(e) => setContactNumber(e.target.value)}
+              placeholder="+1 555 010 0100"
+            />
+            <p className="text-[13px] text-muted-foreground">
+              We call this number if a suspicious call is detected.
+            </p>
+          </div>
+        )}
         <Button
           onClick={isSignUp ? handleSignUp : handleSignIn}
           disabled={loading}

@@ -17,6 +17,9 @@ const { prismaMock } = vi.hoisted(() => {
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    caregiverContactNumber: {
+      count: vi.fn(),
+    },
     consentRecord: {
       upsert: vi.fn(),
       findUnique: vi.fn(),
@@ -65,6 +68,45 @@ describe("submitConsent - missing required field (Req 3.4)", () => {
     });
     expect(prismaMock.consentRecord.upsert).not.toHaveBeenCalled();
     expect(prismaMock.seniorProfile.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("submitConsent - Caregiver_Contact_Number precondition (Req 6.11)", () => {
+  beforeEach(() => {
+    prismaMock.seniorProfile.findUnique.mockResolvedValue({
+      id: "sen_1",
+      consent: { id: "con_1", withdrawn: false },
+      subscription: null,
+    });
+  });
+
+  it("rejects with caregiver_number_required when no linked Caregiver has a number, writing nothing", async () => {
+    prismaMock.caregiverContactNumber.count.mockResolvedValue(0);
+
+    const result = await submitConsent({ seniorId: "sen_1", protectionNumber: "+15125550100" });
+
+    expect(result).toEqual({
+      ok: false,
+      field: "caregiverContactNumber",
+      code: "caregiver_number_required",
+      message: expect.any(String),
+    });
+    expect(prismaMock.caregiverContactNumber.count).toHaveBeenCalledWith({
+      where: { caregiver: { careLinks: { some: { seniorId: "sen_1", active: true } } } },
+    });
+    expect(prismaMock.consentRecord.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.seniorProfile.update).not.toHaveBeenCalled();
+  });
+
+  it("records consent when a linked Caregiver has a saved number", async () => {
+    prismaMock.caregiverContactNumber.count.mockResolvedValue(1);
+    prismaMock.consentRecord.upsert.mockResolvedValue({ id: "con_1" });
+    prismaMock.seniorProfile.update.mockResolvedValue({});
+
+    const result = await submitConsent({ seniorId: "sen_1", protectionNumber: "+15125550100" });
+
+    expect(result).toMatchObject({ ok: true, consentId: "con_1" });
+    expect(prismaMock.consentRecord.upsert).toHaveBeenCalledTimes(1);
   });
 });
 

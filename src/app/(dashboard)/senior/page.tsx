@@ -1,8 +1,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { loadSeniorDashboard } from "@/lib/dashboard/senior";
+import { loadSeniorHome, type SeniorHomeData } from "@/lib/dashboard/senior-home";
+import {
+  cardContrastClass,
+  contrastClass,
+  textSizeClass,
+} from "@/lib/dashboard/senior-theme";
 import { FORWARDING_STATES } from "@/lib/constants";
+import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -10,49 +16,186 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { BlockedNumbersCard } from "./blocked-numbers-card";
+import { CallCaregiverButton } from "./call-caregiver-button";
+import { PreferencesForm } from "./preferences-form";
 
 /**
  * Senior_Dashboard (`/senior`).
  *
- * A React Server Component that resolves the Better Auth session for the
- * current request, loads the authenticated Senior's dashboard data, and
- * renders it. Data loading lives in `loadSeniorDashboard`, scoped strictly to
- * the authenticated account's user id, so the page only ever displays the
- * signed-in Senior's Call_Records, Known_Contacts, and forwarding status
- * (Req 10.1-10.6).
+ * A React Server Component that resolves the Better Auth session, loads the
+ * authenticated Senior's data with `loadSeniorHome` (scoped to that account
+ * only), and renders it with the Senior's stored preferences: text size,
+ * contrast mode, display-name greeting and section visibility (Req 10.1-10.8,
+ * 10.11). Everything inside sizes itself in `em` so the root text size applies
+ * to all text, and the layout stacks in one column so it works at 320 px
+ * (Req 10.14).
  *
- * If `loadSeniorDashboard` throws, the error propagates to the sibling
- * `error.tsx` boundary, which shows a load-failure message and never falls
- * back to another Senior's data (Req 10.7). An unauthenticated request is sent
- * to the sign-in page rather than rendered.
+ * If the loader throws, the error propagates to the sibling `error.tsx`
+ * boundary, which never shows another Senior's data (Req 10.15). An
+ * unauthenticated request is sent to the sign-in page.
  *
  * Next.js requires the page component to be the file's default export; it is
  * defined as an arrow-function const and default-exported per the App Router
- * file-convention exception to the workspace named-export rule.
+ * file-convention exception.
  */
 
-/** Formats a Call_Record timestamp for display in a stable, readable form. */
 const formatTimestamp = (value: Date): string =>
   new Intl.DateTimeFormat("en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(value);
 
-/** Renders the forwarding status as exactly `active` or `inactive` (Req 10.5). */
-const ForwardingStatusBadge = ({ status }: { status: string }) => {
-  const isActive = status === FORWARDING_STATES.active;
+/** Section card sized in `em` so it follows the Senior's text size. */
+const SectionCard = ({
+  title,
+  description,
+  contrast,
+  children,
+}: {
+  title: string;
+  description?: string;
+  contrast: string;
+  children: React.ReactNode;
+}) => (
+  <Card className={cn("text-[1em]", cardContrastClass(contrast))}>
+    <CardHeader>
+      <CardTitle className="text-[1.2em]">{title}</CardTitle>
+      {description && (
+        <CardDescription className="text-[0.9em]">{description}</CardDescription>
+      )}
+    </CardHeader>
+    <CardContent>{children}</CardContent>
+  </Card>
+);
+
+const ProtectionCard = ({
+  protection,
+  contrast,
+}: {
+  protection: SeniorHomeData["protection"];
+  contrast: string;
+}) => {
+  const isActive = protection.forwardingStatus === FORWARDING_STATES.active;
   return (
-    <span
-      className={
-        isActive
-          ? "inline-flex items-center rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-600 ring-1 ring-emerald-500/30"
-          : "inline-flex items-center rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground ring-1 ring-foreground/10"
-      }
-    >
-      {status}
-    </span>
+    <SectionCard title="Your protection" contrast={contrast}>
+      <dl className="space-y-3">
+        <div>
+          <dt className="text-[0.9em] text-muted-foreground">Call forwarding</dt>
+          <dd className="font-semibold">
+            {isActive ? "On: your calls are being checked" : "Off"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[0.9em] text-muted-foreground">Your protection number</dt>
+          <dd className="font-semibold break-all">
+            {protection.protectionNumber ?? "Not set up yet"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[0.9em] text-muted-foreground">Who we call if something looks wrong</dt>
+          <dd className="font-semibold break-words">
+            {protection.escalationTarget
+              ? `${protection.escalationTarget.name} (${protection.escalationTarget.maskedNumber})`
+              : "No one is saved yet"}
+          </dd>
+        </div>
+      </dl>
+    </SectionCard>
   );
 };
+
+const TodayCard = ({
+  today,
+  contrast,
+}: {
+  today: SeniorHomeData["today"];
+  contrast: string;
+}) => {
+  const items = [
+    { label: "Received", value: today.received },
+    { label: "Screened", value: today.screened },
+    { label: "Blocked", value: today.blocked },
+    { label: "Flagged", value: today.flagged },
+  ];
+  return (
+    <SectionCard title="Today" description="The last 24 hours." contrast={contrast}>
+      <dl className="grid grid-cols-2 gap-3">
+        {items.map((item) => (
+          <div key={item.label} className="rounded-md ring-1 ring-foreground/20 p-3">
+            <dt className="text-[0.9em] text-muted-foreground">{item.label}</dt>
+            <dd className="text-[1.5em] font-semibold">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </SectionCard>
+  );
+};
+
+const RecentCallsCard = ({
+  calls,
+  contrast,
+}: {
+  calls: SeniorHomeData["calls"];
+  contrast: string;
+}) => (
+  <SectionCard title="Recent calls" description="Newest first." contrast={contrast}>
+    {calls.length === 0 ? (
+      <p>No calls have been received yet.</p>
+    ) : (
+      <ul className="divide-y divide-foreground/20">
+        {calls.map((call) => (
+          <li key={call.id} className="space-y-1 py-3">
+            <p className="font-semibold break-words">{call.callerName ?? call.callerNumber}</p>
+            {call.callerName && (
+              <p className="text-[0.9em] text-muted-foreground break-all">{call.callerNumber}</p>
+            )}
+            <p className="text-[0.9em] text-muted-foreground">{formatTimestamp(call.timestamp)}</p>
+            <p className="flex flex-wrap items-center gap-2">
+              <span>{call.outcomeLabel}</span>
+              {call.isFlagged && (
+                <span className="rounded-md bg-destructive/15 px-2 py-0.5 text-[0.9em] font-semibold text-destructive ring-1 ring-destructive/40">
+                  Scam warning
+                </span>
+              )}
+            </p>
+          </li>
+        ))}
+      </ul>
+    )}
+  </SectionCard>
+);
+
+const KnownContactsCard = ({
+  contacts,
+  contrast,
+}: {
+  contacts: SeniorHomeData["knownContacts"];
+  contrast: string;
+}) => (
+  <SectionCard
+    title="Known contacts"
+    description="People whose calls reach you without screening."
+    contrast={contrast}
+  >
+    {contacts.length === 0 ? (
+      <p>You have no known contacts yet.</p>
+    ) : (
+      <ul className="divide-y divide-foreground/20">
+        {contacts.map((contact) => (
+          <li key={contact.id} className="py-3">
+            <p className="font-semibold break-words">
+              {contact.displayName ?? contact.e164Number}
+            </p>
+            {contact.displayName && (
+              <p className="text-[0.9em] text-muted-foreground break-all">{contact.e164Number}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    )}
+  </SectionCard>
+);
 
 /**
  * Reads the Better Auth session at request time, so under Cache Components this
@@ -67,97 +210,56 @@ const SeniorDashboardPage = async () => {
     redirect("/");
   }
 
-  const data = await loadSeniorDashboard(session.user.id);
+  const data = await loadSeniorHome(session.user.id);
+  const { preferences, protection } = data;
+  const contrast = preferences.contrastMode;
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-6">
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">Your calls</h1>
-          <p className="text-sm text-muted-foreground">
-            Recent calls and the people you know.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">Forwarding</span>
-          <ForwardingStatusBadge status={data.forwardingStatus} />
-        </div>
-      </header>
+    <div
+      className={cn(
+        "min-h-screen bg-background text-foreground",
+        textSizeClass(preferences.textSize),
+        contrastClass(contrast),
+      )}
+    >
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 sm:p-6">
+        <header>
+          <h1 className="font-heading text-[1.5em] font-semibold break-words">
+            {preferences.displayName ? `Hello, ${preferences.displayName}` : "Hello"}
+          </h1>
+        </header>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Recent calls</CardTitle>
-          <CardDescription>
-            Your 20 most recent calls, newest first.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {data.callRecords.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              No calls have been received yet.
-            </p>
-          ) : (
-            <ul className="divide-y divide-foreground/10">
-              {data.callRecords.map((record) => (
-                <li
-                  key={record.id}
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {record.knownContactName ?? record.callerIdentifier}
-                    </p>
-                    {record.knownContactName && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        {record.callerIdentifier}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="text-xs text-muted-foreground">
-                      {formatTimestamp(record.timestamp)}
-                    </span>
-                    <span className="text-xs font-medium">{record.outcome}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+        {protection.escalationTarget && <CallCaregiverButton />}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Known contacts</CardTitle>
-          <CardDescription>
-            People whose calls reach you without screening.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {data.knownContacts.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">
-              You have no known contacts yet.
-            </p>
-          ) : (
-            <ul className="divide-y divide-foreground/10">
-              {data.knownContacts.map((contact) => (
-                <li
-                  key={contact.id}
-                  className="flex items-center justify-between gap-4 py-3"
-                >
-                  <span className="truncate font-medium">
-                    {contact.displayName ?? contact.e164Number}
-                  </span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {contact.e164Number}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </main>
+        <ProtectionCard protection={protection} contrast={contrast} />
+        <TodayCard today={data.today} contrast={contrast} />
+
+        {preferences.showRecentCalls && (
+          <RecentCallsCard calls={data.calls} contrast={contrast} />
+        )}
+        {preferences.showKnownContacts && (
+          <KnownContactsCard contacts={data.knownContacts} contrast={contrast} />
+        )}
+
+        <SectionCard
+          title="Blocked numbers"
+          description="Calls from these numbers are stopped."
+          contrast={contrast}
+        >
+          <BlockedNumbersCard blockedNumbers={data.blockedNumbers} />
+        </SectionCard>
+
+        <SectionCard title="My settings" contrast={contrast}>
+          <PreferencesForm
+            textSize={preferences.textSize}
+            contrastMode={preferences.contrastMode}
+            displayName={preferences.displayName}
+            showKnownContacts={preferences.showKnownContacts}
+            showRecentCalls={preferences.showRecentCalls}
+          />
+        </SectionCard>
+      </main>
+    </div>
   );
 };
 

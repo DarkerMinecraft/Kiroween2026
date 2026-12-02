@@ -46,6 +46,8 @@ export interface ActionFailure {
   field: string;
   /** A human-readable explanation suitable for surfacing in the UI. */
   message: string;
+  /** Stable machine-readable code for failures callers switch on (Req 6.11). */
+  code?: "caregiver_number_required";
 }
 
 /** Successful result of {@link submitConsent}. */
@@ -164,6 +166,23 @@ export const submitConsent = async (
       ok: false,
       field: "seniorId",
       message: "No Senior exists for the provided identifier.",
+    };
+  }
+
+  // Req 6.11: no actively linked Caregiver of this Senior has a saved
+  // Caregiver_Contact_Number, so no one could be called. Reject before any write.
+  const contactNumberCount = await prisma.caregiverContactNumber.count({
+    where: {
+      caregiver: { careLinks: { some: { seniorId, active: true } } },
+    },
+  });
+  if (contactNumberCount === 0) {
+    return {
+      ok: false,
+      field: "caregiverContactNumber",
+      code: "caregiver_number_required",
+      message:
+        "Add a contact number for a linked caregiver before recording consent.",
     };
   }
 
