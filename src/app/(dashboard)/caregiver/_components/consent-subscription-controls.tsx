@@ -56,7 +56,7 @@ export const ConsentSubscriptionControls = ({
             disabled={consent.isPending}
             onClick={() => consent.run(() => revokeConsent({ seniorId }))}
           >
-            {consent.isPending ? "Working…" : "Withdraw consent"}
+            {consent.isPending ? "Workingâ€¦" : "Withdraw consent"}
           </Button>
         ) : (
           <Button
@@ -64,7 +64,7 @@ export const ConsentSubscriptionControls = ({
             disabled={consent.isPending || !hasProtectionNumber}
             onClick={() => consent.run(() => confirmConsent({ seniorId }))}
           >
-            {consent.isPending ? "Working…" : "Confirm consent"}
+            {consent.isPending ? "Workingâ€¦" : "Confirm consent"}
           </Button>
         )}
         {!hasValidConsent && !hasProtectionNumber ? (
@@ -92,8 +92,8 @@ export const ConsentSubscriptionControls = ({
             onClick={() => subscribe.run(() => subscribeSenior({ seniorId }))}
           >
             {subscribe.isPending
-              ? "Subscribing…"
-              : `Subscribe · ${formatMonthlyPrice(familyPlanPriceCents)}`}
+              ? "Subscribingâ€¦"
+              : `Subscribe Â· ${formatMonthlyPrice(familyPlanPriceCents)}`}
           </Button>
         )}
         <ActionError failure={subscribe.failure} />

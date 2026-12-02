@@ -49,7 +49,7 @@ export const PersonalNumberForm = ({
           autoComplete="off"
         />
         <Button type="submit" size="lg" disabled={isPending || value.trim() === ""}>
-          {isPending ? "Saving…" : maskedPersonalNumber ? "Change" : "Save"}
+          {isPending ? "Savingâ€¦" : maskedPersonalNumber ? "Change" : "Save"}
         </Button>
       </div>
       <ActionError failure={failure} />

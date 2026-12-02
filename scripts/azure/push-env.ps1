@@ -3,8 +3,8 @@
   Pushes local .env files to the Azure Container App as secrets + env vars.
 
 .DESCRIPTION
-  Reads KEY=VALUE pairs from the given files (default: .env, then .env.production
-  if present; later files win), stores each value as a Container App secret and
+  Reads KEY=VALUE pairs from the given files (default: .env.production only,
+  so development keys in .env are never pushed; later files win), stores each value as a Container App secret and
   exposes it to the container as an env var via secretRef. Values are never
   printed. A new revision is created, which restarts the app.
 
@@ -15,8 +15,8 @@
   characters such as % and & when passed as command-line arguments.
 
 .EXAMPLE
-  .\push-env.ps1
-  .\push-env.ps1 -Files .env.azure
+  .\push-env.ps1                          # .env.production only
+  .\push-env.ps1 -Files .env,.env.production   # layer dev values underneath
 #>
 [CmdletBinding()]
 param(
@@ -30,7 +30,7 @@ $ErrorActionPreference = "Continue"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 
 if (-not $Files -or $Files.Count -eq 0) {
-  $Files = @(".env", ".env.production")
+  $Files = @(".env.production")
 }
 
 # Keys whose localhost values are replaced with the public URL.

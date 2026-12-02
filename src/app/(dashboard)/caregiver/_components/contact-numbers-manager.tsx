@@ -71,7 +71,7 @@ export const ContactNumbersManager = ({
           />
         </div>
         <Button type="submit" size="lg" disabled={add.isPending || phoneNumber.trim() === ""}>
-          {add.isPending ? "Saving…" : "Add number"}
+          {add.isPending ? "Savingâ€¦" : "Add number"}
         </Button>
       </form>
       <ActionError failure={add.failure} />

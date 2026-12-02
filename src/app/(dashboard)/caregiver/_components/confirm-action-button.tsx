@@ -72,7 +72,7 @@ export const ConfirmActionButton = ({
               })
             }
           >
-            {isPending ? "Working…" : confirmLabel}
+            {isPending ? "Workingâ€¦" : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

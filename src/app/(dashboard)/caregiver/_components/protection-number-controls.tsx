@@ -83,7 +83,7 @@ export const ProtectionNumberControls = ({
               );
             }}
           >
-            {testCall.isPending ? "Calling…" : "Send test call"}
+            {testCall.isPending ? "Callingâ€¦" : "Send test call"}
           </Button>
           <Button
             size="sm"
@@ -97,7 +97,7 @@ export const ProtectionNumberControls = ({
               );
             }}
           >
-            {testAlert.isPending ? "Calling…" : "Send test alert"}
+            {testAlert.isPending ? "Callingâ€¦" : "Send test alert"}
           </Button>
           <ConfirmActionButton
             label="Release number"
@@ -153,7 +153,7 @@ export const ProtectionNumberControls = ({
             )
           }
         >
-          {isBusy ? "Provisioning…" : hasFailed ? "Try again" : "Get protection number"}
+          {isBusy ? "Provisioningâ€¦" : hasFailed ? "Try again" : "Get protection number"}
         </Button>
       </div>
       {!hasPersonalNumber ? (

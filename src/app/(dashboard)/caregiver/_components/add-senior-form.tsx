@@ -93,7 +93,7 @@ export const AddSeniorForm = () => {
           exclude={["name", "email", "password", "personalNumber"]}
         />
         <Button type="submit" disabled={isPending}>
-          {isPending ? "Adding…" : "Add senior"}
+          {isPending ? "Addingâ€¦" : "Add senior"}
         </Button>
       </div>
     </form>

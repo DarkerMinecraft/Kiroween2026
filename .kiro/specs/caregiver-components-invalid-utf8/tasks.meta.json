@@ -1,0 +1,127 @@
+{
+  "pbtResults": {
+    "2. Write preservation property tests (BEFORE implementing fix)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796179481410
+    },
+    "3.2 Verify bug condition exploration test now passes": {
+      "status": "passed",
+      "lastRunTimestamp": 1796179546638
+    },
+    "3.3 Verify preservation tests still pass": {
+      "status": "passed",
+      "lastRunTimestamp": 1796179572326
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179385250
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179388951
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179438189
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179385454
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179438631
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179492856
+      }
+    ],
+    "3.1 Implement the fix": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179385550
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179493006
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179537988
+      }
+    ],
+    "3.2 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179385629
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179538346
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179551160
+      }
+    ],
+    "3.3 Verify preservation tests still pass": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179385724
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179551606
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179576543
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179385825
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179576991
+      },
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179622380
+      }
+    ],
+    "3. Fix invalid UTF-8 bytes in the caregiver `_components` files": [
+      {
+        "executionId": "5ded5d42-789b-4754-9132-e8d63e3704ff",
+        "chatSessionId": "sess_edb22cc3-c34e-47e2-abaa-67c9b317ee7e",
+        "timestamp": 1796179576636
+      }
+    ]
+  }
+}
