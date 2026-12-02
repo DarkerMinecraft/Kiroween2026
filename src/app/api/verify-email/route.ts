@@ -1,7 +1,5 @@
 import { confirmEmailToken } from "@/lib/verification-service";
 
-export const dynamic = "force-dynamic";
-
 /** Relative redirect, so the target never depends on request headers. */
 const redirectTo = (path: string): Response =>
   new Response(null, {
