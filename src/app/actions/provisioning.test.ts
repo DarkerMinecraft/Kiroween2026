@@ -56,7 +56,7 @@ const protectionNumber = {
   upsert: vi.fn(),
   delete: vi.fn(),
 };
-const seniorProfile = { update: vi.fn() };
+const seniorProfile = { update: vi.fn(), findUnique: vi.fn() };
 // `$transaction` receives an array of prepared Prisma promises; it awaits them
 // all, mirroring the real client's array form used by releaseProtectionNumber.
 const $transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
@@ -90,6 +90,7 @@ beforeEach(() => {
   protectionNumber.upsert.mockReset();
   protectionNumber.delete.mockReset();
   seniorProfile.update.mockReset();
+  seniorProfile.findUnique.mockReset();
   $transaction.mockClear();
 });
 
@@ -257,6 +258,58 @@ describe("provisionProtectionNumber", () => {
     expect(protectionNumber.findUnique).not.toHaveBeenCalled();
     expect(purchaseNumber).not.toHaveBeenCalled();
   });
+});
+
+describe("provisionProtectionNumber saved number and area code", () => {
+  it("uses the saved SeniorProfile.personalNumber when none is supplied", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    seniorProfile.findUnique.mockResolvedValue({ personalNumber: "+14155558888" });
+    purchaseNumber.mockResolvedValue({ e164: "+14155550123", signalwireId: "pn-abc" });
+    protectionNumber.upsert.mockResolvedValue({
+      id: "prot-1",
+      e164Number: "+14155550123",
+      provisioningState: "active",
+    });
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      areaCode: "212",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(purchaseNumber).toHaveBeenCalledWith({ areaCode: "212" });
+    expect(protectionNumber.upsert.mock.calls[0][0].create.personalNumber).toBe("+14155558888");
+  });
+
+  it("rejects when no saved Personal_Number exists, before any provider call", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    seniorProfile.findUnique.mockResolvedValue({ personalNumber: null });
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "invalid_personal_number" });
+    expect(purchaseNumber).not.toHaveBeenCalled();
+  });
+
+  it.each(["41", "4155", "abc", "4a5", "+41"])(
+    "rejects area code %j before any provider call",
+    async (areaCode) => {
+      const result = await provisionProtectionNumber({
+        caregiverUserId: CAREGIVER_ID,
+        seniorId: SENIOR_ID,
+        personalNumber: "+14155559999",
+        areaCode,
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "invalid_area_code" });
+      expect(purchaseNumber).not.toHaveBeenCalled();
+      expect(protectionNumber.upsert).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("releaseProtectionNumber", () => {

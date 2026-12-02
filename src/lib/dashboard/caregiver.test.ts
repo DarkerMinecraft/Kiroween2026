@@ -39,8 +39,15 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
+const loadEscalationTarget = vi.fn<(seniorId: string) => Promise<string | null>>();
+vi.mock("@/lib/escalation", () => ({
+  loadEscalationTarget: (...args: [string]) => loadEscalationTarget(...args),
+}));
+
 // Import after mocks are registered so the loader binds to the mocked modules.
-const { loadLinkedSeniors, loadSeniorDetail } = await import("./caregiver");
+const { loadLinkedSeniors, loadSeniorDetail, resolveFamilyPlanPriceCents } = await import(
+  "./caregiver"
+);
 
 const CAREGIVER_USER_ID = "user-caregiver-1";
 const CAREGIVER_PROFILE_ID = "caregiver-profile-1";
@@ -49,6 +56,8 @@ const SENIOR_ID = "senior-1";
 beforeEach(() => {
   vi.clearAllMocks();
   assertCareLink.mockResolvedValue(undefined);
+  loadEscalationTarget.mockResolvedValue(null);
+  vi.unstubAllEnvs();
 });
 
 describe("loadLinkedSeniors", () => {
@@ -103,8 +112,101 @@ describe("loadLinkedSeniors", () => {
   });
 });
 
+describe("resolveFamilyPlanPriceCents", () => {
+  it.each([
+    [undefined, 1499],
+    ["", 1499],
+    ["abc", 1499],
+    ["0", 1499],
+    ["-5", 1499],
+    ["14.99", 1499],
+    ["1999", 1999],
+  ])("maps %s to %i", (raw, expected) => {
+    if (raw === undefined) vi.stubEnv("STRIPE_FAMILY_PRICE_CENTS", "");
+    else vi.stubEnv("STRIPE_FAMILY_PRICE_CENTS", raw);
+    expect(resolveFamilyPlanPriceCents()).toBe(expected);
+  });
+});
+
 describe("loadSeniorDetail", () => {
+  it("derives masked numbers, gate state, checklist, status, contacts and price (Req 2.6, 4.1, 4.2, 5.1, 5.8, 7.8, 8.1, 8.2)", async () => {
+    vi.stubEnv("STRIPE_FAMILY_PRICE_CENTS", "1799");
+    caregiverProfile.findUnique.mockResolvedValue({
+      contactNumbers: [
+        { id: "cn-1", e164Number: "+15555550111", label: "Mobile", isPrimary: true },
+        { id: "cn-2", e164Number: "+15555550122", label: null, isPrimary: false },
+      ],
+    });
+    loadEscalationTarget.mockResolvedValue("+15555550111");
+    seniorProfile.findUnique.mockResolvedValue({
+      id: SENIOR_ID,
+      user: { name: "Mabel", email: "mabel@example.com" },
+      personalNumber: "+15555550100",
+      protectionNumber: {
+        provisioningState: "active",
+        e164Number: "+15555550123",
+        personalNumber: "+15555550100",
+      },
+      subscription: { state: "active", monthlyPriceCents: 1799 },
+      consent: { withdrawn: false },
+      partnerMembership: null,
+      knownContacts: [],
+      blockedNumbers: [],
+      callRecords: [],
+    });
+
+    const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
+
+    expect(detail.maskedPersonalNumber).toBe("••••0100");
+    expect(detail.protectionNumber.e164Number).toBe("+15555550123");
+    expect(detail.forwardingActive).toBe(true);
+    expect(detail.unmetConditions).toEqual([]);
+    expect(detail.status).toBe("protected");
+    expect(detail.checklist.every((step) => step.status === "done")).toBe(true);
+    expect(detail.maskedEscalationTarget).toBe("••••0111");
+    expect(detail.caregiverContactNumbers).toEqual([
+      { id: "cn-1", label: "Mobile", isPrimary: true, maskedNumber: "••••0111" },
+      { id: "cn-2", label: null, isPrimary: false, maskedNumber: "••••0122" },
+    ]);
+    expect(detail.familyPlanPriceCents).toBe(1799);
+    // No raw full number leaks anywhere except the protection number display.
+    const serialized = JSON.stringify({
+      ...detail,
+      protectionNumber: undefined,
+      callRecords: undefined,
+    });
+    expect(serialized).not.toContain("+1555555");
+  });
+
+  it("reports setup-incomplete state with unmet conditions and no targets for a bare Senior", async () => {
+    caregiverProfile.findUnique.mockResolvedValue({ contactNumbers: [] });
+    seniorProfile.findUnique.mockResolvedValue({
+      id: SENIOR_ID,
+      user: { name: null, email: "mabel@example.com" },
+      personalNumber: null,
+      protectionNumber: null,
+      subscription: null,
+      consent: null,
+      partnerMembership: null,
+      knownContacts: [],
+      blockedNumbers: [],
+      callRecords: [],
+    });
+
+    const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
+
+    expect(detail.maskedPersonalNumber).toBeNull();
+    expect(detail.maskedEscalationTarget).toBeNull();
+    expect(detail.forwardingActive).toBe(false);
+    expect(detail.unmetConditions).toEqual(["consent", "subscription"]);
+    expect(detail.status).toBe("setup_incomplete");
+    expect(detail.checklist.every((step) => step.status === "to_do")).toBe(true);
+    expect(detail.caregiverContactNumbers).toEqual([]);
+    expect(detail.familyPlanPriceCents).toBe(1499);
+  });
+
   it("returns the selected Senior's detail when the Care_Link assertion resolves (Req 9.3)", async () => {
+    caregiverProfile.findUnique.mockResolvedValue({ contactNumbers: [] });
     seniorProfile.findUnique.mockResolvedValue({
       id: SENIOR_ID,
       user: { name: "Mabel", email: "mabel@example.com" },
@@ -132,6 +234,7 @@ describe("loadSeniorDetail", () => {
 
   it("maps summaries, Flagged_Events, session outcome, flags and blocked numbers (Req 14.3, 14.6, 12.1, 12.3, 2.1)", async () => {
     const occurredAt = new Date("2026-01-01T10:00:00Z");
+    caregiverProfile.findUnique.mockResolvedValue({ contactNumbers: [] });
     seniorProfile.findUnique.mockResolvedValue({
       id: SENIOR_ID,
       user: { name: "Mabel", email: "mabel@example.com" },

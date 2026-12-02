@@ -27,8 +27,12 @@ const ledgerFindMany = vi.fn();
 const ledgerUpdate = vi.fn();
 const ledgerDeleteMany = vi.fn();
 const flaggedCreate = vi.fn();
+const flaggedFindFirst = vi.fn();
+const flaggedUpdate = vi.fn();
 const contactFindFirst = vi.fn();
 const contactFindMany = vi.fn();
+
+const careLinkFindMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -47,7 +51,14 @@ vi.mock("@/lib/prisma", () => ({
       update: (...a: unknown[]) => ledgerUpdate(...a),
       deleteMany: (...a: unknown[]) => ledgerDeleteMany(...a),
     },
-    flaggedEvent: { create: (...a: unknown[]) => flaggedCreate(...a) },
+    flaggedEvent: {
+      create: (...a: unknown[]) => flaggedCreate(...a),
+      findFirst: (...a: unknown[]) => flaggedFindFirst(...a),
+      update: (...a: unknown[]) => flaggedUpdate(...a),
+    },
+    // The real `loadEscalationTarget` runs: `contactFindFirst` is the
+    // Primary_Family_Contact lookup, `careLinkFindMany` the Caregiver fallback.
+    careLink: { findMany: (...a: unknown[]) => careLinkFindMany(...a) },
     knownContact: {
       findFirst: (...a: unknown[]) => contactFindFirst(...a),
       findMany: (...a: unknown[]) => contactFindMany(...a),
@@ -127,10 +138,14 @@ beforeEach(async () => {
     ledgerUpdate,
     ledgerDeleteMany,
     flaggedCreate,
+    flaggedFindFirst,
+    flaggedUpdate,
     contactFindFirst,
     contactFindMany,
+    careLinkFindMany,
   ])
     fn.mockReset();
+  careLinkFindMany.mockResolvedValue([]);
   afterCallbacks.length = 0;
   playWhisper.mockResolvedValue(undefined);
   ledgerCreate.mockResolvedValue({});
@@ -138,6 +153,8 @@ beforeEach(async () => {
   ledgerUpdate.mockResolvedValue({});
   ledgerDeleteMany.mockResolvedValue({ count: 1 });
   flaggedCreate.mockResolvedValue({});
+  flaggedFindFirst.mockResolvedValue(null);
+  flaggedUpdate.mockResolvedValue({});
   contactFindFirst.mockResolvedValue(null);
   contactFindMany.mockResolvedValue([]);
   sessionFindFirst.mockResolvedValue(null);
@@ -476,6 +493,23 @@ describe("Listener tools", () => {
       expect(sessionUpdateMany).not.toHaveBeenCalledWith(
         expect.objectContaining({ data: { alertCallPlaced: true } }),
       );
+    });
+
+    it("dials the Caregiver_Contact_Number when there is no Primary_Family_Contact", async () => {
+      contactFindFirst.mockResolvedValue(null);
+      careLinkFindMany.mockResolvedValue([
+        {
+          createdAt: new Date("2026-01-01T00:00:00Z"),
+          caregiver: { contactNumbers: [{ e164Number: "+15125556666" }] },
+        },
+      ]);
+
+      await POST(buildRequest(warn()));
+      await runAfter();
+
+      expect(dialCall).toHaveBeenCalledTimes(1);
+      expect(dialCall.mock.calls[0][0].to).toBe("+15125556666");
+      expect(dialCall.mock.calls[0][0].from).toBe("+15125550000");
     });
 
     it("places no second Alert_Call when the slot is already claimed", async () => {

@@ -15,6 +15,7 @@ import {
 import { LISTENER_TOOLS, WHISPER_BUSY, WHISPER_COOLDOWN_MS } from "@/lib/constants";
 import { logError } from "@/lib/log-redaction";
 import { prisma } from "@/lib/prisma";
+import { loadEscalationTarget } from "@/lib/escalation";
 import { buildReplyWhisper } from "@/lib/safety-filter";
 import { dialCall, playWhisper } from "@/lib/signalwire";
 import { buildAlertCallSwml, buildFamilyDialSwml } from "@/lib/swml";
@@ -180,6 +181,31 @@ const storeFlaggedEvent = async (
   });
 };
 
+/** Suffix appended to a FlaggedEvent's sentence when no Alert_Call could be placed (Req 7.4). */
+export const ALERT_SKIPPED_MARKER = " [alert skipped: no escalation target]";
+
+/**
+ * Records on the session's latest FlaggedEvent that the Alert_Call was skipped
+ * because there is no Escalation_Target. The schema has no dedicated field, so
+ * the marker is appended to the sentence; it is added at most once.
+ */
+const recordSkippedAlert = async (sessionId: string): Promise<void> => {
+  try {
+    const event = await prisma.flaggedEvent.findFirst({
+      where: { callSessionId: sessionId },
+      orderBy: { occurredAt: "desc" },
+      select: { id: true, redFlagSentence: true },
+    });
+    if (!event || event.redFlagSentence.endsWith(ALERT_SKIPPED_MARKER)) return;
+    await prisma.flaggedEvent.update({
+      where: { id: event.id },
+      data: { redFlagSentence: event.redFlagSentence + ALERT_SKIPPED_MARKER },
+    });
+  } catch (error) {
+    logError("recording skipped alert failed", error);
+  }
+};
+
 /**
  * Places the Alert_Call once per session (Req 11.1, 11.5, 11.5a, 11.6). Only
  * called after a Warning_Whisper was actually played, so it never fires while
@@ -189,19 +215,20 @@ const placeAlertCall = async (
   session: ListenerSession,
   redFlagSentence: string,
 ): Promise<void> => {
-  const primary = await prisma.knownContact.findFirst({
-    where: { seniorId: session.senior.id, isFamily: true, isPrimary: true },
-    select: { e164Number: true },
-  });
+  const target = await loadEscalationTarget(session.senior.id);
+  if (!target) {
+    await recordSkippedAlert(session.id);
+    return;
+  }
   const from = session.senior.protectionNumber?.e164Number;
-  if (!primary || !from) return;
+  if (!from) return;
 
   if (!(await claimAlertCallSlot(session.id))) return;
 
   try {
     await dialCall({
       from,
-      to: primary.e164Number,
+      to: target,
       swml: buildAlertCallSwml({
         seniorName: session.senior.user.name,
         redFlagSentence: redFlagSentence.replace(/[.!?]+$/, ""),

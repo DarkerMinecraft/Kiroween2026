@@ -1,9 +1,9 @@
-/**
- * Caregiver_Dashboard page (RSC) — `/caregiver` (Req 9).
+﻿/**
+ * Caregiver_Dashboard page (RSC) â€” `/caregiver` (Req 9).
  *
  * A React Server Component that resolves the Better Auth session, loads the
- * Caregiver's actively linked Seniors (empty state when none), and — when a
- * Senior is selected via the `?senior=` search param — loads and renders that
+ * Caregiver's actively linked Seniors (empty state when none), and â€” when a
+ * Senior is selected via the `?senior=` search param â€” loads and renders that
  * Senior's Call_Records, Call_Reports, Known_Contacts, Protection_Number
  * provisioning status, and Subscription state, all scoped by `assertCareLink`
  * inside {@link loadSeniorDetail} (Req 9.1-9.4, 9.8).
@@ -44,9 +44,18 @@ import {
 import { labelForDisposition } from "@/lib/dashboard/disposition-labels";
 import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
 import { ensureCaregiverRole } from "@/lib/authz";
+import { AddSeniorForm } from "./_components/add-senior-form";
+import { ConsentSubscriptionControls } from "./_components/consent-subscription-controls";
+import { ContactNumbersManager } from "./_components/contact-numbers-manager";
+import { PersonalNumberForm } from "./_components/personal-number-form";
+import { ProtectionNumberControls } from "./_components/protection-number-controls";
+import { StatusBadge } from "./_components/status-badge";
+import { CHECKLIST_STEP_KEYS, type ChecklistStepKey } from "@/lib/dashboard/setup-checklist";
+import { UNMET_CONDITIONS, type UnmetCondition } from "@/lib/dashboard/forwarding-conditions";
 import { ROLES, type ProvisioningState, type SubscriptionState } from "@/lib/constants";
 import {
   loadLinkedSeniors,
+  loadLinkedSeniorStatuses,
   loadSeniorDetail,
   type CallRecordView,
   type SeniorDetail,
@@ -55,9 +64,9 @@ import {
 /** Human-readable labels for each Protection_Number provisioning state (Req 9.8). */
 const PROVISIONING_LABELS: Record<ProvisioningState, string> = {
   none: "Not provisioned",
-  provisioning: "Provisioning…",
+  provisioning: "Provisioningâ€¦",
   active: "Active",
-  releasing: "Releasing…",
+  releasing: "Releasingâ€¦",
   failed: "Failed",
 };
 
@@ -68,6 +77,21 @@ const SUBSCRIPTION_LABELS: Record<SubscriptionState, string> = {
   canceled: "Canceled",
   incomplete: "Incomplete",
   trial: "Trial",
+};
+
+/** Labels for each Setup_Checklist step. */
+const CHECKLIST_LABELS: Record<ChecklistStepKey, string> = {
+  personal_number: "Save the senior's personal number",
+  protection_number: "Get a protection number",
+  consent: "Record the senior's consent",
+  subscription: "Start the subscription",
+  contact_number: "Save your own contact number",
+};
+
+/** Explanations for each unmet Forwarding_Gate condition. */
+const UNMET_LABELS: Record<UnmetCondition, string> = {
+  [UNMET_CONDITIONS.consent]: "Consent has not been recorded.",
+  [UNMET_CONDITIONS.subscription]: "There is no active subscription.",
 };
 
 /**
@@ -172,12 +196,13 @@ const SeniorDetailPanel = ({
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">
         <div>
+          <p className="text-sm font-medium">Status</p>
+          <StatusBadge status={detail.status} />
+        </div>
+        <div>
           <p className="text-sm font-medium">Protection number</p>
           <p className="text-sm text-muted-foreground">
             {PROVISIONING_LABELS[detail.protectionNumber.provisioningState]}
-            {detail.protectionNumber.e164Number
-              ? ` · ${detail.protectionNumber.e164Number}`
-              : ""}
           </p>
         </div>
         <div>
@@ -188,6 +213,106 @@ const SeniorDetailPanel = ({
               : "No subscription"}
           </p>
         </div>
+        <div>
+          <p className="text-sm font-medium">Call forwarding</p>
+          <p className="text-sm text-muted-foreground">
+            {detail.forwardingActive ? "Active" : "Not active"}
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+
+    {detail.caregiverContactNumbers.length === 0 ? (
+      <div
+        role="alert"
+        className="rounded-md border border-amber-600 bg-amber-50 p-4 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100"
+      >
+        You have no contact number saved. Add one below so you can be reached
+        when a call looks like a scam. It is required before you can record
+        consent or subscribe.
+      </div>
+    ) : null}
+
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Setup checklist</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <ul className="space-y-1 text-sm">
+          {detail.checklist.map((step) => (
+            <li key={step.key} className="flex items-center gap-2">
+              <span
+                className={
+                  step.status === "done"
+                    ? "font-medium text-green-800 dark:text-green-300"
+                    : "font-medium text-amber-800 dark:text-amber-300"
+                }
+              >
+                {step.status === "done" ? "Done" : "To do"}
+              </span>
+              <span>{CHECKLIST_LABELS[step.key]}</span>
+            </li>
+          ))}
+        </ul>
+        {detail.unmetConditions.length > 0 ? (
+          <div className="rounded-md border p-3 text-sm">
+            <p className="font-medium">Call forwarding is not active yet</p>
+            <ul className="list-disc pl-5 text-muted-foreground">
+              {detail.unmetConditions.map((condition) => (
+                <li key={condition}>{UNMET_LABELS[condition]}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Phone numbers</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <PersonalNumberForm
+          seniorId={detail.senior.id}
+          maskedPersonalNumber={detail.maskedPersonalNumber}
+        />
+        <ProtectionNumberControls
+          seniorId={detail.senior.id}
+          provisioningState={detail.protectionNumber.provisioningState}
+          protectionNumber={detail.protectionNumber.e164Number}
+          hasPersonalNumber={detail.maskedPersonalNumber !== null}
+          maskedEscalationTarget={detail.maskedEscalationTarget}
+        />
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Consent and subscription</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ConsentSubscriptionControls
+          seniorId={detail.senior.id}
+          hasValidConsent={
+            detail.checklist.find((s) => s.key === CHECKLIST_STEP_KEYS.consent)
+              ?.status === "done"
+          }
+          hasProtectionNumber={detail.protectionNumber.e164Number !== null}
+          subscriptionState={detail.subscription.state}
+          familyPlanPriceCents={detail.familyPlanPriceCents}
+        />
+      </CardContent>
+    </Card>
+
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Your contact numbers</CardTitle>
+        <CardDescription>
+          Where we call you when a call looks like a scam.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ContactNumbersManager numbers={detail.caregiverContactNumbers} />
       </CardContent>
     </Card>
 
@@ -267,7 +392,10 @@ const CaregiverDashboardPage = async (
   if (role !== ROLES.caregiver) redirect("/");
 
   const caregiverUserId = session.user.id;
-  const seniors = await loadLinkedSeniors(caregiverUserId);
+  const [seniors, statuses] = await Promise.all([
+    loadLinkedSeniors(caregiverUserId),
+    loadLinkedSeniorStatuses(caregiverUserId),
+  ]);
 
   const { senior: selectedParam } = await props.searchParams;
   const selectedSeniorId = Array.isArray(selectedParam)
@@ -293,42 +421,57 @@ const CaregiverDashboardPage = async (
       {seniors.length === 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">No linked seniors</CardTitle>
+            <CardTitle className="text-base">Add your first senior</CardTitle>
             <CardDescription>
               You are not linked to any seniors yet. Add a senior to start
               protecting their calls.
             </CardDescription>
           </CardHeader>
+          <CardContent>
+            <AddSeniorForm />
+          </CardContent>
         </Card>
       ) : (
         <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
-          <nav aria-label="Linked seniors">
-            <ul className="divide-y rounded-md border">
-              {seniors.map((senior) => {
-                const isSelected = senior.id === selectedSeniorId;
-                return (
-                  <li key={senior.id}>
-                    <Link
-                      href={`/caregiver?senior=${senior.id}`}
-                      aria-current={isSelected ? "page" : undefined}
-                      className={`block px-4 py-3 text-sm hover:bg-muted ${
-                        isSelected ? "bg-muted font-medium" : ""
-                      }`}
-                    >
-                      <span className="block truncate">
-                        {senior.name ?? senior.email}
-                      </span>
-                      {senior.name ? (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {senior.email}
+          <div className="space-y-4">
+            <nav aria-label="Linked seniors">
+              <ul className="divide-y rounded-md border">
+                {seniors.map((senior) => {
+                  const isSelected = senior.id === selectedSeniorId;
+                  const status = statuses[senior.id];
+                  return (
+                    <li key={senior.id}>
+                      <Link
+                        href={`/caregiver?senior=${senior.id}`}
+                        aria-current={isSelected ? "page" : undefined}
+                        className={`block space-y-1 px-4 py-3 text-sm hover:bg-muted ${
+                          isSelected ? "bg-muted font-medium" : ""
+                        }`}
+                      >
+                        <span className="block truncate">
+                          {senior.name ?? senior.email}
                         </span>
-                      ) : null}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
+                        {senior.name ? (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {senior.email}
+                          </span>
+                        ) : null}
+                        {status ? <StatusBadge status={status} /> : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+            <details className="rounded-md border p-3">
+              <summary className="cursor-pointer text-sm font-medium">
+                Add another senior
+              </summary>
+              <div className="mt-3">
+                <AddSeniorForm />
+              </div>
+            </details>
+          </div>
 
           <section>
             {detail ? (

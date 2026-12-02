@@ -48,6 +48,7 @@ export type ActionErrorCode =
   | "unauthorized"
   | "already_active"
   | "invalid_personal_number"
+  | "invalid_area_code"
   | "not_provisioned"
   | "telephony_error";
 
@@ -57,9 +58,12 @@ export interface ProvisionProtectionNumberParams {
   readonly caregiverUserId: string;
   /** The target `SeniorProfile.id`. */
   readonly seniorId: string;
-  /** The Senior's existing phone number to forward connected calls to. */
-  readonly personalNumber: string;
-  /** Optional area code to buy a local number within; defaults when absent. */
+  /**
+   * Optional explicit Personal_Number override. When absent, the Senior's saved
+   * `SeniorProfile.personalNumber` is used (Req 3.2).
+   */
+  readonly personalNumber?: string;
+  /** Optional 3-digit area code to buy a local number within; defaults when absent. */
   readonly areaCode?: string;
 }
 
@@ -80,6 +84,9 @@ export interface ReleaseProtectionNumberParams {
 
 /** The default US area code used when a caller supplies none. */
 const DEFAULT_AREA_CODE = "415";
+
+/** An area code is exactly three ASCII digits (Req 3.5). */
+const AREA_CODE_PATTERN = /^\d{3}$/;
 
 const authFailure = (): Extract<ActionResult, { ok: false }> => ({
   ok: false,
@@ -118,6 +125,16 @@ export const provisionProtectionNumber = async (
     throw error;
   }
 
+  // Validate the area code before any DB read or SignalWire call (Req 3.5).
+  const trimmedAreaCode = areaCode?.trim() ?? "";
+  if (trimmedAreaCode !== "" && !AREA_CODE_PATTERN.test(trimmedAreaCode)) {
+    return {
+      ok: false,
+      code: "invalid_area_code",
+      message: "The area code must be exactly 3 digits.",
+    };
+  }
+
   const existing = await prisma.protectionNumber.findUnique({
     where: { seniorId },
     select: { provisioningState: true },
@@ -131,7 +148,17 @@ export const provisionProtectionNumber = async (
     };
   }
 
-  const normalized = normalizeToE164(personalNumber ?? "", defaultRegion());
+  // Use the saved Personal_Number unless the caller supplied one (Req 3.2).
+  let rawPersonalNumber = personalNumber;
+  if (rawPersonalNumber === undefined) {
+    const senior = await prisma.seniorProfile.findUnique({
+      where: { id: seniorId },
+      select: { personalNumber: true },
+    });
+    rawPersonalNumber = senior?.personalNumber ?? "";
+  }
+
+  const normalized = normalizeToE164(rawPersonalNumber, defaultRegion());
   if (!normalized.ok) {
     return {
       ok: false,
@@ -143,7 +170,7 @@ export const provisionProtectionNumber = async (
 
   try {
     const purchased = await purchaseNumber({
-      areaCode: areaCode ?? DEFAULT_AREA_CODE,
+      areaCode: trimmedAreaCode || DEFAULT_AREA_CODE,
     });
 
     try {

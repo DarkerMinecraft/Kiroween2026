@@ -114,6 +114,45 @@ export const FORWARDING_STATES = {
   inactive: "inactive",
 } as const;
 
+/** Senior_Dashboard text size preference values. */
+export const TEXT_SIZES = {
+  normal: "normal",
+  large: "large",
+  extraLarge: "extra_large",
+} as const;
+
+/** Senior_Dashboard contrast mode preference values. */
+export const CONTRAST_MODES = {
+  standard: "standard",
+  high: "high",
+} as const;
+
+/** Protection status badge shown for each Senior on the Caregiver_Dashboard. */
+export const SENIOR_STATUSES = {
+  protected: "protected",
+  needsAttention: "needs_attention",
+  setupIncomplete: "setup_incomplete",
+} as const;
+
+/** Limits for Caregiver contact numbers, Senior preferences and test actions. */
+export const CAREGIVER_DASHBOARD_LIMITS = {
+  /** Most Caregiver_Contact_Numbers one Caregiver may store. */
+  maxContactNumbers: 5,
+  /** Longest allowed Caregiver_Contact_Number label, in characters. */
+  contactLabelMaxLength: 50,
+  /** Longest allowed Senior display name, in characters. */
+  displayNameMaxLength: 50,
+  /** Minimum milliseconds between test calls (and between test alerts) per Senior. */
+  testCooldownMs: 60_000,
+} as const;
+
+/** One of the {@link TEXT_SIZES} values. */
+export type TextSize = (typeof TEXT_SIZES)[keyof typeof TEXT_SIZES];
+/** One of the {@link CONTRAST_MODES} values. */
+export type ContrastMode = (typeof CONTRAST_MODES)[keyof typeof CONTRAST_MODES];
+/** One of the {@link SENIOR_STATUSES} values. */
+export type SeniorStatus = (typeof SENIOR_STATUSES)[keyof typeof SENIOR_STATUSES];
+
 /** One of the {@link ROLES} values. */
 export type Role = (typeof ROLES)[keyof typeof ROLES];
 /** One of the {@link RISK_CATEGORIES} values. */

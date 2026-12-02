@@ -169,6 +169,28 @@ describe("registerCaregiver - success and role assignment (Req 1.3)", () => {
     expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
   });
 
+  it("stores the sign-up contact number as the primary CaregiverContactNumber in E.164 (Req 6.12)", async () => {
+    resolveSignUp("u_phone");
+
+    const result = await registerCaregiver({ ...validInput, contactNumber: "(415) 555-0123" });
+
+    expect(result).toEqual({ ok: true });
+    expect(prismaMock.caregiverProfile.create).toHaveBeenCalledWith({
+      data: {
+        userId: "u_phone",
+        contactNumbers: { create: { e164Number: "+14155550123", isPrimary: true } },
+      },
+    });
+  });
+
+  it("rejects an invalid contact number with a contactNumber field error and creates no account", async () => {
+    const result = await registerCaregiver({ ...validInput, contactNumber: "abc" });
+
+    expect(result).toMatchObject({ ok: false, field: "contactNumber" });
+    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+  });
+
   it("removes the orphaned account when the CaregiverProfile write fails (no partial writes)", async () => {
     resolveSignUp("u_orphan");
     prismaMock.caregiverProfile.create.mockRejectedValue(new Error("db down"));

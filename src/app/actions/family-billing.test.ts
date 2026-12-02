@@ -31,6 +31,7 @@ const { stripeMock, authzMock, prismaMock } = vi.hoisted(() => {
 
   const prismaMock = {
     caregiverProfile: { findUnique: vi.fn() },
+    caregiverContactNumber: { count: vi.fn() },
     subscription: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
@@ -88,6 +89,8 @@ beforeEach(() => {
     subscription: { state: SUBSCRIPTION_STATES.active },
   });
   prismaMock.seniorProfile.update.mockResolvedValue({});
+  // The Caregiver has one saved contact number by default (Req 6.11).
+  prismaMock.caregiverContactNumber.count.mockResolvedValue(1);
 });
 
 afterEach(() => {
@@ -109,6 +112,29 @@ describe("subscribeFamilyPlan", () => {
       ok: false,
       code: "not_authorized",
       message: expect.any(String),
+    });
+    expect(stripeMock.ensureBillingAccount).not.toHaveBeenCalled();
+    expect(stripeMock.createFamilySubscription).not.toHaveBeenCalled();
+    expect(prismaMock.subscription.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.seniorProfile.update).not.toHaveBeenCalled();
+  });
+
+  it("rejects with caregiver_number_required when the Caregiver has no contact number, making no Stripe call or write (Req 6.11)", async () => {
+    authzMock.assertCareLink.mockResolvedValue(undefined);
+    prismaMock.caregiverContactNumber.count.mockResolvedValue(0);
+
+    const result = await subscribeFamilyPlan({
+      caregiverUserId: CAREGIVER_USER_ID,
+      seniorId: SENIOR_ID,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "caregiver_number_required",
+      message: expect.any(String),
+    });
+    expect(prismaMock.caregiverContactNumber.count).toHaveBeenCalledWith({
+      where: { caregiverId: "cg_1" },
     });
     expect(stripeMock.ensureBillingAccount).not.toHaveBeenCalled();
     expect(stripeMock.createFamilySubscription).not.toHaveBeenCalled();

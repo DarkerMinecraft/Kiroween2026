@@ -8,6 +8,8 @@ import {
   buildKnownContactConnectSwml,
   buildSeniorDialSwml,
   buildSidecarInstruction,
+  buildTestAlertSwml,
+  buildTestCallSwml,
   buildUnknownCallerScreeningSwml,
   SCREENING_POST_PROMPT_TEXT,
   SCREENING_PROMPT_TEXT,
@@ -339,5 +341,26 @@ describe("join_conference status callbacks", () => {
       expect(join.status_callback).toBe(STATUS_CALLBACK);
       expect(join.status_callback_event).toBe("join leave end");
     }
+  });
+});
+
+describe("test message builders", () => {
+  const verbsOf = (doc: ReturnType<typeof buildTestCallSwml>) =>
+    doc.sections.main.map((instruction) => Object.keys(instruction)[0]);
+
+  it("buildTestCallSwml answers, speaks a test message and hangs up", () => {
+    const doc = buildTestCallSwml();
+    expect(doc.version).toBe(SWML_VERSION);
+    expect(verbsOf(doc)).toEqual(["answer", "play", "hangup"]);
+    expect(JSON.stringify(doc)).toContain("test call");
+  });
+
+  it("buildTestAlertSwml never offers to join a call or collects a digit", () => {
+    const doc = buildTestAlertSwml();
+    expect(verbsOf(doc)).toEqual(["answer", "play", "hangup"]);
+    const text = JSON.stringify(doc);
+    expect(text).toContain("test alert");
+    expect(text).not.toMatch(/press 1|join_conference|transfer|prompt/i);
+    expect(text).not.toMatch(/join the call/i);
   });
 });

@@ -26,6 +26,7 @@ import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveRole } from "@/lib/authz";
+import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
 import {
   DEFAULT_DASHBOARD_PATH,
   ROLE_HINT_COOKIE,
@@ -73,6 +74,12 @@ export interface RegisterCaregiverInput {
   readonly email: string;
   readonly password: string;
   readonly name: string;
+  /**
+   * The Caregiver's first Caregiver_Contact_Number as typed. The sign-up form
+   * requires it; when present it is normalized to E.164 and stored as the
+   * primary number (Req 6.12).
+   */
+  readonly contactNumber?: string;
 }
 
 /** Input to Caregiver-initiated Senior account creation. */
@@ -80,7 +87,23 @@ export interface CreateSeniorProfileInput {
   readonly email: string;
   readonly password: string;
   readonly name: string;
+  /** Already-normalized E.164 Personal_Number stored on the SeniorProfile. */
+  readonly personalNumber?: string;
+  /**
+   * When set, an active Care_Link to this Caregiver is created in the same
+   * transaction as the SeniorProfile, subject to the `maxActiveLinks` cap.
+   */
+  readonly careLink?: {
+    readonly caregiverId: string;
+    readonly maxActiveLinks: number;
+  };
 }
+
+/** Thrown inside the profile transaction when the Care_Link cap is reached. */
+const CARE_LINK_CAP_EXCEEDED = "CARE_LINK_CAP_EXCEEDED";
+
+const defaultRegion = (): DefaultRegion =>
+  (process.env.DEFAULT_PHONE_REGION as DefaultRegion | undefined) ?? "US";
 
 /**
  * The validated, normalized registration input produced by {@link inputSchema}.
@@ -280,6 +303,20 @@ export const registerCaregiver = async (
     return { ok: false, field: validated.field, message: validated.message };
   const { name, email, password } = validated.value;
 
+  // Normalize the contact number before any write so an invalid one creates no
+  // account (Req 6.12).
+  let contactE164: string | undefined;
+  if (input.contactNumber !== undefined) {
+    const normalized = normalizeToE164(input.contactNumber, defaultRegion());
+    if (!normalized.ok)
+      return {
+        ok: false,
+        field: "contactNumber",
+        message: "Enter a valid phone number",
+      };
+    contactE164 = normalized.e164;
+  }
+
   const duplicate = await emailAlreadyRegistered(email);
   if (!duplicate.ok)
     return { ok: false, field: duplicate.field, message: duplicate.message };
@@ -295,8 +332,18 @@ export const registerCaregiver = async (
     return { ok: false, field: "email", message: account.message };
 
   try {
+    // The nested create makes the profile and its primary number one atomic
+    // write; a failure rolls back both and the orphan account is removed.
     await prisma.caregiverProfile.create({
-      data: { userId: account.userId },
+      data:
+        contactE164 === undefined
+          ? { userId: account.userId }
+          : {
+              userId: account.userId,
+              contactNumbers: {
+                create: { e164Number: contactE164, isPrimary: true },
+              },
+            },
     });
   } catch {
     // Roll back the orphaned account so no User is left without a role row,
@@ -343,13 +390,55 @@ export const createSeniorProfile = async (
   if (!account.ok)
     return { ok: false, field: "email", message: account.message };
 
+  const { personalNumber, careLink } = input;
+  const profileData =
+    personalNumber === undefined
+      ? { userId: account.userId }
+      : { userId: account.userId, personalNumber };
+
   try {
-    const profile = await prisma.seniorProfile.create({
-      data: { userId: account.userId },
-      select: { id: true },
+    if (!careLink) {
+      const profile = await prisma.seniorProfile.create({
+        data: profileData,
+        select: { id: true },
+      });
+      return { ok: true, profileId: profile.id };
+    }
+
+    // Profile, Personal_Number and Care_Link commit together or not at all. The
+    // cap is re-counted inside the transaction so a race cannot exceed it.
+    const profileId = await prisma.$transaction(async (tx) => {
+      const activeCount = await tx.careLink.count({
+        where: { caregiverId: careLink.caregiverId, active: true },
+      });
+      if (activeCount >= careLink.maxActiveLinks)
+        throw new Error(CARE_LINK_CAP_EXCEEDED);
+
+      const profile = await tx.seniorProfile.create({
+        data: profileData,
+        select: { id: true },
+      });
+      await tx.careLink.create({
+        data: {
+          caregiverId: careLink.caregiverId,
+          seniorId: profile.id,
+          active: true,
+        },
+      });
+      return profile.id;
     });
-    return { ok: true, profileId: profile.id };
-  } catch {
+    return { ok: true, profileId };
+  } catch (error) {
+    if (error instanceof Error && error.message === CARE_LINK_CAP_EXCEEDED) {
+      await prisma.user
+        .delete({ where: { id: account.userId } })
+        .catch(() => {});
+      return {
+        ok: false,
+        field: "caregiverUserId",
+        message: "Maximum linked seniors reached",
+      };
+    }
     // Roll back the orphaned account so no User is left without a role row,
     // then report a typed failure instead of re-throwing — a profile-write
     // failure must not escape "use server" as an HTTP 500 (Req 2.3, 3.3). The

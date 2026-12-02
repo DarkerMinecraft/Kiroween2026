@@ -16,6 +16,22 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
+import { AuthorizationError, assertCareLink } from "@/lib/authz";
+import { prisma } from "@/lib/prisma";
+import { createSeniorProfile as createSeniorProfileAction, removeCareLink as removeCareLinkAction } from "@/app/actions/care-links";
+import { savePersonalNumber as savePersonalNumberAction } from "@/app/actions/personal-number";
+import { provisionProtectionNumber as provisionAction, releaseProtectionNumber as releaseAction } from "@/app/actions/provisioning";
+import { sendTestCall as sendTestCallAction } from "@/app/actions/test-call";
+import { sendTestAlert as sendTestAlertAction } from "@/app/actions/test-alert";
+import { submitConsent as submitConsentAction, withdrawConsent as withdrawConsentAction } from "@/app/actions/consent";
+import { subscribeFamilyPlan as subscribeAction, cancelFamilyPlan as cancelAction } from "@/app/actions/family-billing";
+import {
+  saveCaregiverContactNumber as saveContactNumberAction,
+  setPrimaryCaregiverContactNumber as setPrimaryContactNumberAction,
+  removeCaregiverContactNumber as removeContactNumberAction,
+} from "@/app/actions/caregiver-contact-numbers";
 import {
   addKnownContact as addKnownContactAction,
   removeKnownContact as removeKnownContactAction,
@@ -101,4 +117,223 @@ export const setPrimaryContact = async (
   const result = await setPrimaryContactAction(input);
   if (result.ok) revalidatePath(CAREGIVER_DASHBOARD_PATH);
   return result;
+};
+
+/** Uniform result shape the dashboard controls render (typed error, no data change). */
+export interface DashboardActionResult {
+  readonly ok: boolean;
+  readonly message?: string;
+  /** Offending form field, when the underlying action names one. */
+  readonly field?: string;
+  /** Stable machine-readable failure code, when the underlying action has one. */
+  readonly code?: string;
+  /** Unmet Forwarding_Gate conditions returned by Send test call. */
+  readonly unmetConditions?: readonly string[];
+  /** The new Senior's id after a successful add. */
+  readonly seniorId?: string;
+}
+
+const UNAUTHENTICATED: DashboardActionResult = {
+  ok: false,
+  code: "unauthorized",
+  message: "Please sign in again.",
+};
+
+/** Resolves the acting Caregiver's user id from the session; never from the client. */
+const sessionUserId = async (): Promise<string | null> => {
+  const session = await auth.api.getSession({ headers: await headers() });
+  return session?.user.id ?? null;
+};
+
+/** Narrows any typed action result into {@link DashboardActionResult}, revalidating on success. */
+const finish = (result: {
+  readonly ok: boolean;
+  readonly message?: string;
+  readonly field?: string;
+  readonly code?: string;
+  readonly unmetConditions?: readonly string[];
+  readonly seniorId?: string;
+}): DashboardActionResult => {
+  if (result.ok) {
+    revalidatePath(CAREGIVER_DASHBOARD_PATH);
+    return { ok: true, seniorId: result.seniorId };
+  }
+  return {
+    ok: false,
+    message: result.message,
+    field: result.field,
+    code: result.code,
+    unmetConditions: result.unmetConditions,
+  };
+};
+
+/** Creates a Senior account linked to the session Caregiver (Req 1.1). */
+export const addSenior = async (input: {
+  email: string;
+  password: string;
+  name: string;
+  personalNumber: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await createSeniorProfileAction({ ...input, caregiverUserId }));
+};
+
+/** Saves the Senior's Personal_Number (Req 2). */
+export const updatePersonalNumber = async (input: {
+  seniorId: string;
+  personalNumber: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await savePersonalNumberAction({ ...input, caregiverUserId }));
+};
+
+/** Provisions a Protection_Number with an optional 3-digit area code (Req 3). */
+export const getProtectionNumber = async (input: {
+  seniorId: string;
+  areaCode?: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await provisionAction({ ...input, caregiverUserId }));
+};
+
+/** Releases the Senior's Protection_Number. */
+export const releaseNumber = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await releaseAction({ ...input, caregiverUserId }));
+};
+
+/** Places a test call to the Personal_Number through the Protection_Number (Req 4). */
+export const sendTestCall = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await sendTestCallAction({ ...input, caregiverUserId }));
+};
+
+/** Places a test alert call to the Escalation_Target (Req 7.6). */
+export const sendTestAlert = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await sendTestAlertAction({ ...input, caregiverUserId }));
+};
+
+/**
+ * Runs `assertCareLink` for actions that take no caregiver id themselves
+ * (consent). Returns a failure result when the link is missing.
+ */
+const requireLink = async (
+  caregiverUserId: string,
+  seniorId: string,
+): Promise<DashboardActionResult | null> => {
+  try {
+    await assertCareLink(caregiverUserId, seniorId);
+    return null;
+  } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return { ok: false, code: "unauthorized", message: "You are not linked to this senior." };
+    }
+    throw error;
+  }
+};
+
+/** Records the Senior's consent for the Protection_Number on file. */
+export const confirmConsent = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  const denied = await requireLink(caregiverUserId, input.seniorId);
+  if (denied) return denied;
+  const protection = await prisma.protectionNumber.findUnique({
+    where: { seniorId: input.seniorId },
+    select: { e164Number: true },
+  });
+  if (!protection) {
+    return {
+      ok: false,
+      code: "no_protection_number",
+      message: "Get a protection number before recording consent.",
+    };
+  }
+  return finish(
+    await submitConsentAction({
+      seniorId: input.seniorId,
+      protectionNumber: protection.e164Number,
+    }),
+  );
+};
+
+/** Withdraws the Senior's consent. */
+export const revokeConsent = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  const denied = await requireLink(caregiverUserId, input.seniorId);
+  if (denied) return denied;
+  return finish(await withdrawConsentAction({ seniorId: input.seniorId }));
+};
+
+/** Starts the Family_Plan subscription for the Senior. */
+export const subscribeSenior = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await subscribeAction({ ...input, caregiverUserId }));
+};
+
+/** Cancels the Senior's Family_Plan subscription. */
+export const cancelSubscription = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await cancelAction({ ...input, caregiverUserId }));
+};
+
+/** Unlinks the Senior from the session Caregiver. */
+export const unlinkSenior = async (input: {
+  seniorId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await removeCareLinkAction({ ...input, caregiverUserId }));
+};
+
+/** Saves a Caregiver_Contact_Number (Req 6). */
+export const addContactNumber = async (input: {
+  phoneNumber: string;
+  label?: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await saveContactNumberAction({ ...input, caregiverUserId }));
+};
+
+/** Marks one Caregiver_Contact_Number primary. */
+export const makeContactNumberPrimary = async (input: {
+  contactNumberId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await setPrimaryContactNumberAction({ ...input, caregiverUserId }));
+};
+
+/** Removes a Caregiver_Contact_Number. */
+export const deleteContactNumber = async (input: {
+  contactNumberId: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  return finish(await removeContactNumberAction({ ...input, caregiverUserId }));
 };

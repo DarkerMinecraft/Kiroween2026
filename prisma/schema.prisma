@@ -85,13 +85,14 @@ model Verification {
 // A Caregiver account: manages one or more linked Seniors and holds the
 // Family_Plan billing relationship.
 model CaregiverProfile {
-  id        String          @id @default(cuid())
-  userId    String          @unique
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  careLinks CareLink[]
-  billing   BillingAccount?
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  id             String                   @id @default(cuid())
+  userId         String                   @unique
+  user           User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  careLinks      CareLink[]
+  billing        BillingAccount?
+  contactNumbers CaregiverContactNumber[]
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
 
   @@map("caregiver_profile")
 }
@@ -112,6 +113,10 @@ model SeniorProfile {
   subscription      Subscription?
   partnerMembership PartnerMembership?
   forwardingActive  Boolean            @default(false)
+  personalNumber    String? // Req 2.1: stored independent of ProtectionNumber
+  lastTestCallAt    DateTime?
+  lastTestAlertAt   DateTime?
+  preferences       SeniorPreferences?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
@@ -375,4 +380,35 @@ model RetentionConfig {
   retentionDays Int    @default(365) // 1..3650, default 365
 
   @@map("retention_config")
+}
+
+// A phone number a Caregiver can be reached on for escalation. 1-5 per
+// Caregiver, at most one primary (enforced in application code).
+model CaregiverContactNumber {
+  id          String           @id @default(cuid())
+  caregiverId String
+  caregiver   CaregiverProfile @relation(fields: [caregiverId], references: [id], onDelete: Cascade)
+  e164Number  String
+  label       String?          @db.VarChar(50)
+  isPrimary   Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  @@unique([caregiverId, e164Number])
+  @@index([caregiverId, isPrimary])
+  @@map("caregiver_contact_number")
+}
+
+// Display preferences for the Senior dashboard.
+model SeniorPreferences {
+  id                String        @id @default(cuid())
+  seniorId          String        @unique
+  senior            SeniorProfile @relation(fields: [seniorId], references: [id], onDelete: Cascade)
+  textSize          String        @default("large") // "normal" | "large" | "extra_large"
+  contrastMode      String        @default("standard") // "standard" | "high"
+  displayName       String?       @db.VarChar(50)
+  showKnownContacts Boolean       @default(true)
+  showRecentCalls   Boolean       @default(true)
+  updatedAt         DateTime      @updatedAt
+
+  @@map("senior_preferences")
 }

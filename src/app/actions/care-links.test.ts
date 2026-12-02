@@ -55,6 +55,7 @@ const input = {
   email: "senior@example.com",
   password: "a-good-password",
   name: "Senior Person",
+  personalNumber: "+14155550123",
 };
 
 beforeEach(() => {
@@ -93,28 +94,25 @@ describe("createSeniorProfile - active care-link cap boundary (Req 2.3)", () => 
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
-  it("succeeds at 49 active links, creating the Senior and an active care-link", async () => {
-    // One below the cap: both the pre-count and the in-transaction re-count
-    // pass, so the account and the active CareLink are created.
+  it("succeeds at 49 active links, storing the E.164 number and an active care-link in one transaction", async () => {
     prismaMock.careLink.count.mockResolvedValue(49);
 
-    const result = await createSeniorProfile(input);
+    const result = await createSeniorProfile({ ...input, personalNumber: "(415) 555-0123" });
 
     expect(result).toEqual({ ok: true, seniorId: "sen_new" });
     expect(authMock.api.signUpEmail).toHaveBeenCalledTimes(1);
-    expect(prismaMock.seniorProfile.create).toHaveBeenCalledTimes(1);
-    expect(prismaMock.careLink.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    expect(prismaMock.seniorProfile.create).toHaveBeenCalledWith({
+      data: { userId: "u_sen", personalNumber: "+14155550123" },
+      select: { id: true },
+    });
     expect(prismaMock.careLink.create).toHaveBeenCalledWith({
       data: { caregiverId: "cg_1", seniorId: "sen_new", active: true },
     });
-    // No rollback occurred.
     expect(prismaMock.user.delete).not.toHaveBeenCalled();
   });
 
   it("rolls back the Senior account when the cap is hit during the transaction race", async () => {
-    // Pre-count passes (49) but the in-transaction re-count sees the cap (50):
-    // the insert is skipped and the just-created Senior account is removed, so
-    // the over-cap request mutates nothing observable.
     prismaMock.careLink.count
       .mockResolvedValueOnce(49) // pre-check before account creation
       .mockResolvedValueOnce(50); // re-count inside the transaction
@@ -124,9 +122,43 @@ describe("createSeniorProfile - active care-link cap boundary (Req 2.3)", () => 
     expect(result).toEqual({
       ok: false,
       field: "caregiverUserId",
-      message: expect.stringContaining("Maximum"),
+      message: "Maximum linked seniors reached",
     });
+    expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
     expect(prismaMock.careLink.create).not.toHaveBeenCalled();
+    expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "u_sen" } });
+  });
+});
+
+describe("createSeniorProfile - field-named errors and atomicity (Req 1.4, 1.5, 1.7)", () => {
+  it("rejects an invalid Personal_Number naming the personalNumber field and creates no account", async () => {
+    prismaMock.careLink.count.mockResolvedValue(0);
+
+    const result = await createSeniorProfile({ ...input, personalNumber: "abc" });
+
+    expect(result).toMatchObject({ ok: false, field: "personalNumber" });
+    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(prismaMock.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("rejects an existing email naming the email field and creates no link", async () => {
+    prismaMock.careLink.count.mockResolvedValue(0);
+    prismaMock.user.findUnique.mockResolvedValue({ id: "existing" });
+
+    const result = await createSeniorProfile(input);
+
+    expect(result).toMatchObject({ ok: false, field: "email" });
+    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(prismaMock.careLink.create).not.toHaveBeenCalled();
+  });
+
+  it("removes the account and returns a typed failure when the link write fails", async () => {
+    prismaMock.careLink.count.mockResolvedValue(0);
+    prismaMock.careLink.create.mockRejectedValue(new Error("db down"));
+
+    const result = await createSeniorProfile(input);
+
+    expect(result.ok).toBe(false);
     expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "u_sen" } });
   });
 });

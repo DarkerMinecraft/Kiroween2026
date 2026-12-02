@@ -424,6 +424,41 @@ export const buildAlertCallSwml = ({
   },
 });
 
+/** Spoken on a caregiver-triggered test call (Req 4.4). */
+export const TEST_CALL_MESSAGE =
+  "This is a test call from the Operator. Your protection is set up and calls to your protected number are being forwarded to you. No action is needed.";
+
+/** Spoken on a caregiver-triggered test alert (Req 7.6). Never offers to join a call. */
+export const TEST_ALERT_MESSAGE =
+  "This is a test alert from the Operator. If a real scam call is detected, you will receive a call like this one. There is no call to join. No action is needed.";
+
+/** Test call SWML: answer, say a short test message, hang up (Req 4.4). */
+export const buildTestCallSwml = (): SwmlDocument => ({
+  version: SWML_VERSION,
+  sections: {
+    main: [
+      { answer: {} },
+      { play: { url: `say:${TEST_CALL_MESSAGE}` } },
+      { hangup: {} },
+    ],
+  },
+});
+
+/**
+ * Test alert SWML (Req 7.6): says the message and hangs up. It collects no
+ * digit and never offers to join a call.
+ */
+export const buildTestAlertSwml = (): SwmlDocument => ({
+  version: SWML_VERSION,
+  sections: {
+    main: [
+      { answer: {} },
+      { play: { url: `say:${TEST_ALERT_MESSAGE}` } },
+      { hangup: {} },
+    ],
+  },
+});
+
 /**
  * Forwarding inactive: answer, play a short notice, and hang up so the call is
  * recorded with a "not forwarded" outcome (Req 6.3).
