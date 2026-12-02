@@ -7,14 +7,7 @@ import { toast } from "sonner";
 import { signIn } from "@/lib/auth-client";
 import { registerCaregiver, resolvePostAuthPath } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { MabelMark } from "@/components/landing/site-nav";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -115,23 +108,32 @@ const LoginForm = () => {
     redirectToDashboard(await resolvePostAuthPath());
   };
 
+  const inputClass = "h-11 rounded-xl bg-card px-3.5 text-base";
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <CardTitle>{isSignUp ? "Create your account" : "Welcome back"}</CardTitle>
-        <CardDescription>
-          {isSignUp
-            ? "Sign up to start protecting the calls of the people you care for."
-            : "Sign in to manage call protection for your seniors."}
-        </CardDescription>
-      </CardHeader>
+    <div className="w-full max-w-sm">
+      <Link href="/" className="mb-8 flex items-center gap-3 text-ink no-underline">
+        <MabelMark />
+        <span className="font-serif text-[26px] font-semibold tracking-[-0.01em]">Mabel</span>
+      </Link>
+      <p className="mb-3 font-mono text-xs tracking-[0.12em] text-lamp-text uppercase">
+        {isSignUp ? "New account" : "Caregiver sign in"}
+      </p>
+      <h1 className="font-serif text-4xl font-medium tracking-[-0.02em] text-ink">
+        {isSignUp ? "Create your account" : "Welcome back"}
+      </h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-body">
+        {isSignUp
+          ? "Sign up to start protecting the calls of the people you care for."
+          : "Sign in to manage call protection for your seniors."}
+      </p>
 
-      <CardContent className="space-y-4">
+      <div className="mt-8 space-y-4 rounded-2xl border border-line bg-card p-5">
         {isSignUp && (
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
             <Input
               id="name"
+              className={inputClass}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ada Lovelace"
@@ -143,6 +145,7 @@ const LoginForm = () => {
           <Input
             id="email"
             type="email"
+            className={inputClass}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="ada@example.com"
@@ -153,6 +156,7 @@ const LoginForm = () => {
           <Input
             id="password"
             type="password"
+            className={inputClass}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
@@ -164,52 +168,51 @@ const LoginForm = () => {
             <Input
               id="contactNumber"
               type="tel"
+              className={inputClass}
               value={contactNumber}
               onChange={(e) => setContactNumber(e.target.value)}
               placeholder="+1 555 010 0100"
             />
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               We call this number if a suspicious call is detected.
             </p>
           </div>
         )}
-      </CardContent>
-
-      <CardFooter className="flex flex-col gap-3">
         <Button
           onClick={isSignUp ? handleSignUp : handleSignIn}
           disabled={loading}
-          className="w-full"
+          className="h-auto min-h-11 w-full rounded-full bg-navy px-6 text-base font-semibold text-white hover:bg-ink"
         >
           {isSignUp ? "Create account" : "Sign in"}
         </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          {isSignUp ? (
-            <>
-              Already have an account?{" "}
-              <Link href="/login" className="text-primary underline-offset-4 hover:underline">
-                Sign in
-              </Link>
-            </>
-          ) : (
-            <>
-              New here?{" "}
-              <Link
-                href="/login?mode=signup"
-                className="text-primary underline-offset-4 hover:underline"
-              >
-                Create an account
-              </Link>
-            </>
-          )}
-        </p>
-      </CardFooter>
-    </Card>
+      </div>
+
+      <p className="mt-5 text-center text-sm text-body">
+        {isSignUp ? (
+          <>
+            Already have an account?{" "}
+            <Link href="/login" className="text-navy underline-offset-4 hover:underline">
+              Sign in
+            </Link>
+          </>
+        ) : (
+          <>
+            New here?{" "}
+            <Link
+              href="/login?mode=signup"
+              className="text-navy underline-offset-4 hover:underline"
+            >
+              Create an account
+            </Link>
+          </>
+        )}
+      </p>
+    </div>
   );
 };
 
 const LoginPage = () => (
-  <main className="flex flex-1 items-center justify-center p-6">
+  <main className="flex flex-1 items-center justify-center bg-paper px-4 py-10">
     <Suspense>
       <LoginForm />
     </Suspense>

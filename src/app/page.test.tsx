@@ -26,6 +26,7 @@ vi.mock("@/lib/authz", () => ({
 }));
 
 import Home from "@/app/page";
+import { STATISTICS } from "@/components/landing/statistics";
 
 interface CtaProps {
   readonly dashboardPath: string | undefined;
@@ -65,17 +66,21 @@ const arrange = (scenario: Scenario, userId: string) => {
   resolveRole.mockResolvedValue(scenario.kind === "role" ? scenario.role : null);
 };
 
-/** Collects the `dashboardPath` prop of each landing section that receives one. */
-const collectCtaProps = async (): Promise<CtaProps[]> => {
-  const tree = (await Home()) as ReactElement<{ children?: ReactNode }>;
-  const children = Array.isArray(tree.props.children)
-    ? (tree.props.children as ReactNode[])
-    : [tree.props.children];
-  return children
-    .filter(isValidElement)
-    .map((child) => child.props as Partial<CtaProps>)
-    .filter((props): props is CtaProps => "dashboardPath" in props);
+/** Walks an element tree and collects every `dashboardPath` prop, in order. */
+const gatherCtaProps = (node: ReactNode, found: CtaProps[] = []): CtaProps[] => {
+  if (Array.isArray(node)) {
+    node.forEach((child) => gatherCtaProps(child as ReactNode, found));
+  } else if (isValidElement(node)) {
+    const props = node.props as Partial<CtaProps> & { children?: ReactNode };
+    if ("dashboardPath" in props) found.push(props as CtaProps);
+    gatherCtaProps(props.children, found);
+  }
+  return found;
 };
+
+/** Collects the `dashboardPath` prop of each landing section that receives one. */
+const collectCtaProps = async (): Promise<CtaProps[]> =>
+  gatherCtaProps((await Home()) as ReactElement);
 
 const renderPageMarkup = async (): Promise<string> =>
   renderToStaticMarkup((await Home()) as ReactElement);
@@ -91,7 +96,7 @@ beforeEach(() => {
 // Feature: landing-page, Property 2: Resolved role always maps to the matching
 // dashboard path
 describe("Home page property", () => {
-  it("passes the role's dashboard path (or undefined) to both SessionCta instances", async () => {
+  it("passes the role's dashboard path (or undefined) to the nav, hero and final CTA", async () => {
     // **Validates: Requirements 7.1, 7.4, 7.5**
     await fc.assert(
       fc.asyncProperty(
@@ -104,9 +109,8 @@ describe("Home page property", () => {
           const expected = expectedPath(scenario);
 
           return (
-            ctaProps.length === 2 &&
-            ctaProps[0].dashboardPath === expected &&
-            ctaProps[1].dashboardPath === expected
+            ctaProps.length === 3 &&
+            ctaProps.every((props) => props.dashboardPath === expected)
           );
         },
       ),
@@ -130,11 +134,11 @@ describe("Home page unit tests", () => {
     expect(resolveRole).not.toHaveBeenCalled();
   });
 
-  it("renders sign-in and sign-up links twice when signed out", async () => {
+  it("renders sign-up links in the nav, hero and final CTA when signed out", async () => {
     // Validates: Requirement 7.3
     arrange({ kind: "signed-out" }, "user-1");
     const html = await renderPageMarkup();
-    expect(countOccurrences(html, 'href="/login?mode=signup"')).toBe(2);
+    expect(countOccurrences(html, 'href="/login?mode=signup"')).toBe(3);
     expect(countOccurrences(html, "Go to your dashboard")).toBe(0);
   });
 
@@ -142,7 +146,7 @@ describe("Home page unit tests", () => {
     // Validates: Requirement 7.4
     arrange({ kind: "unresolved" }, "user-1");
     const html = await renderPageMarkup();
-    expect(countOccurrences(html, 'href="/login?mode=signup"')).toBe(2);
+    expect(countOccurrences(html, 'href="/login?mode=signup"')).toBe(3);
     expect(countOccurrences(html, "Go to your dashboard")).toBe(0);
   });
 
@@ -150,12 +154,32 @@ describe("Home page unit tests", () => {
     [ROLES.caregiver, "/caregiver"],
     [ROLES.senior, "/senior"],
     [ROLES.partner, "/partner"],
-  ] as const)("renders the %s dashboard link twice and no signup link", async (role, path) => {
+  ] as const)("renders the %s dashboard link in the nav, hero and final CTA and no signup link", async (role, path) => {
     // Validates: Requirements 7.1, 7.2
     arrange({ kind: "role", role }, "user-1");
     const html = await renderPageMarkup();
-    expect(countOccurrences(html, `href="${path}"`)).toBe(2);
-    expect(countOccurrences(html, "Go to your dashboard")).toBe(2);
+    expect(countOccurrences(html, `href="${path}"`)).toBe(3);
+    expect(countOccurrences(html, "Go to your dashboard")).toBe(3);
     expect(html).not.toContain("mode=signup");
+  });
+});
+
+describe("Home page content", () => {
+  it("renders the new brand copy and every STATISTICS source link", async () => {
+    arrange({ kind: "signed-out" }, "user-1");
+    const html = await renderPageMarkup();
+    expect(html).toContain("Every call to Mom goes through");
+    expect(html).toContain("Operator here.");
+    for (const stat of STATISTICS) {
+      expect(html).toContain(stat.value);
+      expect(html).toContain(`href="${stat.sourceUrl}"`);
+    }
+  });
+
+  it("never shows a full phone number (only masked digits)", async () => {
+    arrange({ kind: "signed-out" }, "user-1");
+    const html = await renderPageMarkup();
+    expect(html).not.toMatch(/\(\d{3}\)\s?\d{3}[-\s]\d{4}/);
+    expect(html).not.toMatch(/\+\d{10,}/);
   });
 });

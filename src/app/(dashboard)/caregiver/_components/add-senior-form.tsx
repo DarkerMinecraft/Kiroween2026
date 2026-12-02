@@ -9,6 +9,9 @@ import { Label } from "@/components/ui/label";
 import { ActionError } from "./action-error";
 import { useDashboardAction } from "./use-dashboard-action";
 
+const INPUT = "h-11 rounded-xl bg-card px-3.5 text-base";
+const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
+
 /**
  * Add senior form. Typed values survive a failure except the password; on
  * success the new Senior is selected in the dashboard.
@@ -43,6 +46,7 @@ export const AddSeniorForm = () => {
         <Label htmlFor="add-senior-name">Name</Label>
         <Input
           id="add-senior-name"
+          className={INPUT}
           value={name}
           onChange={(e) => setName(e.target.value)}
           autoComplete="off"
@@ -55,6 +59,7 @@ export const AddSeniorForm = () => {
         <Input
           id="add-senior-email"
           type="email"
+          className={INPUT}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="off"
@@ -67,6 +72,7 @@ export const AddSeniorForm = () => {
         <Input
           id="add-senior-password"
           type="password"
+          className={INPUT}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="new-password"
@@ -78,6 +84,7 @@ export const AddSeniorForm = () => {
         <Label htmlFor="add-senior-personal-number">Personal number</Label>
         <Input
           id="add-senior-personal-number"
+          className={INPUT}
           value={personalNumber}
           onChange={(e) => setPersonalNumber(e.target.value)}
           placeholder="+1 555 123 4567"
@@ -92,7 +99,11 @@ export const AddSeniorForm = () => {
           failure={failure}
           exclude={["name", "email", "password", "personalNumber"]}
         />
-        <Button type="submit" disabled={isPending}>
+        <Button
+          type="submit"
+          disabled={isPending}
+          className={`${PILL} bg-navy text-white hover:bg-ink`}
+        >
           {isPending ? "Adding…" : "Add senior"}
         </Button>
       </div>

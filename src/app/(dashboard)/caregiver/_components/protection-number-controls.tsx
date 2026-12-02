@@ -10,9 +10,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
 import { ActionError } from "./action-error";
 import { ConfirmActionButton } from "./confirm-action-button";
 import { useDashboardAction } from "./use-dashboard-action";
+
+const INPUT = "h-11 rounded-xl bg-card px-3.5 text-base";
+const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
+const PRIMARY = `${PILL} bg-navy text-white hover:bg-ink`;
+const SECONDARY = `${PILL} border-line bg-card text-ink`;
+const MONO_LABEL = "font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase";
 
 export interface ProtectionNumberControlsProps {
   readonly seniorId: string;
@@ -23,7 +30,11 @@ export interface ProtectionNumberControlsProps {
   readonly maskedEscalationTarget: string | null;
 }
 
-/** Get / copy / release the Protection_Number, plus Send test call and Send test alert. */
+/**
+ * Get / copy / release the Protection_Number, plus Send test call and Send test
+ * alert. The number is shown masked to its last 4 digits; Copy still copies
+ * the full number so the Caregiver can set up call forwarding.
+ */
 export const ProtectionNumberControls = ({
   seniorId,
   provisioningState,
@@ -56,15 +67,15 @@ export const ProtectionNumberControls = ({
   if (isActive) {
     return (
       <div className="space-y-4">
-        <div className="space-y-1">
-          <p className="text-sm font-medium">Protection number</p>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-base">{protectionNumber}</span>
-            <Button size="sm" variant="outline" onClick={copy}>
+        <div className="space-y-2">
+          <p className={MONO_LABEL}>Protection number</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-base">{maskPhoneNumber(protectionNumber)}</span>
+            <Button variant="outline" className={SECONDARY} onClick={copy}>
               {copied ? "Copied" : "Copy"}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] leading-normal text-muted-foreground">
             On the senior&apos;s phone, turn on call forwarding to this number so
             incoming calls are screened first.
           </p>
@@ -72,8 +83,8 @@ export const ProtectionNumberControls = ({
 
         <div className="flex flex-wrap gap-2">
           <Button
-            size="sm"
             variant="outline"
+            className={SECONDARY}
             disabled={testCall.isPending}
             onClick={() => {
               setTestNotice(null);
@@ -86,8 +97,8 @@ export const ProtectionNumberControls = ({
             {testCall.isPending ? "Calling…" : "Send test call"}
           </Button>
           <Button
-            size="sm"
             variant="outline"
+            className={SECONDARY}
             disabled={testAlert.isPending || maskedEscalationTarget === null}
             onClick={() => {
               setTestNotice(null);
@@ -108,13 +119,13 @@ export const ProtectionNumberControls = ({
           />
         </div>
         {maskedEscalationTarget === null ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             Add a caregiver contact number or a primary family contact to send a
             test alert.
           </p>
         ) : null}
         {testNotice ? (
-          <p role="status" className="text-xs text-muted-foreground">
+          <p role="status" className="font-mono text-xs tracking-[0.08em] text-lamp-text uppercase">
             {testNotice}
           </p>
         ) : null}
@@ -127,9 +138,9 @@ export const ProtectionNumberControls = ({
 
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">Protection number</p>
+      <p className={MONO_LABEL}>Protection number</p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <div className="space-y-1">
+        <div className="space-y-2">
           <Label htmlFor={`area-code-${seniorId}`}>Area code (optional)</Label>
           <Input
             id={`area-code-${seniorId}`}
@@ -138,11 +149,11 @@ export const ProtectionNumberControls = ({
             inputMode="numeric"
             maxLength={3}
             placeholder="415"
-            className="sm:w-28"
+            className={`${INPUT} sm:w-28`}
           />
         </div>
         <Button
-          size="lg"
+          className={PRIMARY}
           disabled={isBusy || !hasPersonalNumber}
           onClick={() =>
             provision.run(() =>
@@ -157,7 +168,7 @@ export const ProtectionNumberControls = ({
         </Button>
       </div>
       {!hasPersonalNumber ? (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           Save the senior&apos;s personal number first.
         </p>
       ) : null}

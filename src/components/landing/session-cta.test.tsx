@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { SessionCta } from "@/components/landing/session-cta";
+import { SessionCta, type SessionCtaVariant } from "@/components/landing/session-cta";
 
 // jsdom is not installed (and no new dependencies are allowed), so the
 // component is rendered to static markup in the Node environment instead.
@@ -11,8 +11,13 @@ interface RenderedLink {
   readonly text: string;
 }
 
-const renderLinks = (dashboardPath: string | undefined): RenderedLink[] => {
-  const html = renderToStaticMarkup(<SessionCta dashboardPath={dashboardPath} />);
+const renderLinks = (
+  dashboardPath: string | undefined,
+  variant: SessionCtaVariant = "nav",
+): RenderedLink[] => {
+  const html = renderToStaticMarkup(
+    <SessionCta dashboardPath={dashboardPath} variant={variant} />,
+  );
   return [...html.matchAll(/<a\s[^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map(
     (match) => ({
       href: match[1].replaceAll("&amp;", "&"),
@@ -73,9 +78,19 @@ describe("SessionCta unit tests", () => {
 
   it("renders both auth links and no dashboard link when the path is undefined", () => {
     // Validates: Requirement 7.4
-    expect(renderLinks(undefined)).toEqual([
+    expect(renderLinks(undefined, "nav")).toEqual([
       { href: "/login", text: "Sign in" },
-      { href: "/login?mode=signup", text: "Create an account" },
+      { href: "/login?mode=signup", text: "Set up Mabel" },
+    ]);
+    expect(renderLinks(undefined, "final")).toEqual([
+      { href: "/login?mode=signup", text: "Set up Mabel" },
+      { href: "/login", text: "Sign in" },
+    ]);
+  });
+
+  it("leaves sign-in to the header in the hero variant", () => {
+    expect(renderLinks(undefined, "hero")).toEqual([
+      { href: "/login?mode=signup", text: "Set up Mabel" },
     ]);
   });
 });

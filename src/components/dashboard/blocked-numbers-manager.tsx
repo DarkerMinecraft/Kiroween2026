@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
 
+const PILL = "h-auto min-h-11 rounded-full px-4 text-sm font-semibold";
+
 export interface BlockedNumberItem {
   readonly id: string;
   readonly e164Number: string;
@@ -79,8 +81,8 @@ export const BlockedNumbersManager = ({
           />
         </div>
         <Button
-          size="sm"
           variant="outline"
+          className={PILL}
           onClick={handleAdd}
           disabled={isPending || number.trim() === ""}
         >
@@ -91,16 +93,16 @@ export const BlockedNumbersManager = ({
       {blockedNumbers.length === 0 ? (
         <p className="text-sm text-muted-foreground">No blocked numbers.</p>
       ) : (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y divide-line">
           {blockedNumbers.map((blocked) => (
             <li
               key={blocked.id}
-              className="flex items-center justify-between gap-4 px-4 py-3"
+              className="flex items-center justify-between gap-4 py-2"
             >
-              <span className="text-sm">{maskPhoneNumber(blocked.e164Number)}</span>
+              <span className="font-mono text-[13px]">{maskPhoneNumber(blocked.e164Number)}</span>
               <Button
-                size="sm"
                 variant="ghost"
+                className={`${PILL} border border-line font-normal text-body`}
                 onClick={() => handleRemove(blocked.id)}
                 disabled={isPending}
               >

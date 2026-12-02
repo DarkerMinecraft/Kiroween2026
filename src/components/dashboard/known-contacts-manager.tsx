@@ -37,6 +37,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
+
+const PILL = "h-auto min-h-11 rounded-full px-4 text-sm font-semibold";
+const BADGE =
+  "ml-2 rounded-full border border-wire px-2 py-0.5 text-xs font-normal text-body";
 
 /** A Known_Contact row the manager can remove. */
 export interface KnownContactItem {
@@ -135,13 +140,13 @@ export const KnownContactsManager = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Known contacts</h3>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">Ring straight through</p>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger
             render={
-              <Button size="sm" variant="outline">
-                Add contact
+              <Button variant="outline" className={`${PILL} border-navy text-navy`}>
+                + Add contact
               </Button>
             }
           />
@@ -180,6 +185,7 @@ export const KnownContactsManager = ({
               <Button
                 onClick={handleAdd}
                 disabled={isPending || number.trim() === ""}
+                className={PILL}
               >
                 Add contact
               </Button>
@@ -193,35 +199,35 @@ export const KnownContactsManager = ({
           No known contacts yet. Every caller will be screened.
         </p>
       ) : (
-        <ul className="divide-y rounded-md border">
+        <ul className="divide-y divide-line">
           {contacts.map((contact) => (
             <li
               key={contact.id}
-              className="flex items-center justify-between gap-4 px-4 py-3"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
             >
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">
-                  {contact.displayName ?? contact.e164Number}
+                <p className="truncate text-sm font-semibold">
+                  {contact.displayName ?? maskPhoneNumber(contact.e164Number)}
                   {contact.isPrimary ? (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    <span className={BADGE}>
                       Primary family
                     </span>
                   ) : contact.isFamily ? (
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                    <span className={BADGE}>
                       Family
                     </span>
                   ) : null}
                 </p>
                 {contact.displayName ? (
-                  <p className="truncate text-xs text-muted-foreground">
-                    {contact.e164Number}
+                  <p className="truncate font-mono text-xs text-muted-foreground">
+                    {maskPhoneNumber(contact.e164Number)}
                   </p>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 flex-wrap items-center gap-1">
                 <Button
-                  size="sm"
                   variant="ghost"
+                  className={`${PILL} font-normal`}
                   onClick={() => handleFamily(contact.id, !contact.isFamily)}
                   disabled={isPending}
                 >
@@ -229,8 +235,8 @@ export const KnownContactsManager = ({
                 </Button>
                 {contact.isFamily && !contact.isPrimary ? (
                   <Button
-                    size="sm"
                     variant="ghost"
+                    className={`${PILL} font-normal`}
                     onClick={() => handlePrimary(contact.id)}
                     disabled={isPending}
                   >
@@ -238,8 +244,8 @@ export const KnownContactsManager = ({
                   </Button>
                 ) : null}
                 <Button
-                  size="sm"
                   variant="ghost"
+                  className={`${PILL} font-normal`}
                   onClick={() => handleRemove(contact.id)}
                   disabled={isPending}
                 >

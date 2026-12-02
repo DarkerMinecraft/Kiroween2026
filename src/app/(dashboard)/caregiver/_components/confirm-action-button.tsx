@@ -15,6 +15,8 @@ import {
 import { ActionError } from "./action-error";
 import { useDashboardAction } from "./use-dashboard-action";
 
+const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
+
 export interface ConfirmActionButtonProps {
   readonly label: string;
   readonly title: string;
@@ -47,23 +49,33 @@ export const ConfirmActionButton = ({
     >
       <DialogTrigger
         render={
-          <Button size="sm" variant="destructive">
+          <Button
+            variant="outline"
+            className={`${PILL} border-alert/40 bg-card text-alert hover:bg-alert/10 hover:text-alert`}
+          >
             {label}
           </Button>
         }
       />
-      <DialogContent>
+      <DialogContent className="rounded-2xl border border-line bg-card">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle className="font-serif text-xl font-medium tracking-[-0.02em]">
+            {title}
+          </DialogTitle>
+          <DialogDescription className="text-body">{description}</DialogDescription>
         </DialogHeader>
         <ActionError failure={failure} />
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)} disabled={isPending}>
+          <Button
+            variant="outline"
+            className={`${PILL} border-line bg-card text-ink`}
+            onClick={() => setOpen(false)}
+            disabled={isPending}
+          >
             Keep
           </Button>
           <Button
-            variant="destructive"
+            className={`${PILL} bg-alert text-white hover:bg-alert/90`}
             disabled={isPending}
             onClick={() =>
               run(action, () => {

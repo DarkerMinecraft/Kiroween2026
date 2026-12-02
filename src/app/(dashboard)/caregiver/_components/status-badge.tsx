@@ -1,27 +1,17 @@
 import type { SeniorStatus } from "@/lib/constants";
 
-const STATUS_BADGES: Record<SeniorStatus, { label: string; className: string }> = {
-  protected: {
-    label: "Protected",
-    className: "bg-green-100 text-green-900 dark:bg-green-950 dark:text-green-200",
-  },
-  needs_attention: {
-    label: "Needs attention",
-    className: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
-  },
-  setup_incomplete: {
-    label: "Setup incomplete",
-    className: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
-  },
+const STATUS_BADGES: Record<SeniorStatus, { label: string; dotClassName: string }> = {
+  protected: { label: "Protected", dotClassName: "bg-ok" },
+  needs_attention: { label: "Needs attention", dotClassName: "bg-alert" },
+  setup_incomplete: { label: "Setup incomplete", dotClassName: "bg-lamp" },
 };
 
-/** A small text badge for a Senior's computed status. */
+/** A small pill badge for a Senior's computed status. */
 export const StatusBadge = ({ status }: { status: SeniorStatus }) => {
   const badge = STATUS_BADGES[status];
   return (
-    <span
-      className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${badge.className}`}
-    >
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-0.5 text-xs font-semibold text-ink">
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${badge.dotClassName}`} />
       {badge.label}
     </span>
   );

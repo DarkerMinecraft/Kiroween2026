@@ -13,6 +13,11 @@ import { ActionError } from "./action-error";
 import { ConfirmActionButton } from "./confirm-action-button";
 import { useDashboardAction } from "./use-dashboard-action";
 
+const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
+const PRIMARY = `${PILL} bg-navy text-white hover:bg-ink`;
+const SECONDARY = `${PILL} border-line bg-card text-ink`;
+const MONO_LABEL = "font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase";
+
 export interface ConsentSubscriptionControlsProps {
   readonly seniorId: string;
   readonly hasValidConsent: boolean;
@@ -41,18 +46,18 @@ export const ConsentSubscriptionControls = ({
     subscriptionState !== null && subscriptionState !== "canceled";
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <p className="text-sm font-medium">Consent</p>
-        <p className="text-xs text-muted-foreground">
+    <div className="divide-y divide-line">
+      <div className="space-y-2 pb-4">
+        <p className={MONO_LABEL}>Consent</p>
+        <p className="text-sm text-body">
           {hasValidConsent
             ? "Consent to screen this senior's calls is on record."
             : "Confirm that the senior agrees to have their calls screened."}
         </p>
         {hasValidConsent ? (
           <Button
-            size="sm"
             variant="outline"
+            className={SECONDARY}
             disabled={consent.isPending}
             onClick={() => consent.run(() => revokeConsent({ seniorId }))}
           >
@@ -60,7 +65,7 @@ export const ConsentSubscriptionControls = ({
           </Button>
         ) : (
           <Button
-            size="sm"
+            className={PRIMARY}
             disabled={consent.isPending || !hasProtectionNumber}
             onClick={() => consent.run(() => confirmConsent({ seniorId }))}
           >
@@ -68,15 +73,15 @@ export const ConsentSubscriptionControls = ({
           </Button>
         )}
         {!hasValidConsent && !hasProtectionNumber ? (
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             Get a protection number before confirming consent.
           </p>
         ) : null}
         <ActionError failure={consent.failure} />
       </div>
 
-      <div className="space-y-2">
-        <p className="text-sm font-medium">Subscription</p>
+      <div className="space-y-2 py-4">
+        <p className={MONO_LABEL}>Subscription</p>
         {hasSubscription ? (
           <ConfirmActionButton
             label="Cancel subscription"
@@ -87,7 +92,7 @@ export const ConsentSubscriptionControls = ({
           />
         ) : (
           <Button
-            size="sm"
+            className={PRIMARY}
             disabled={subscribe.isPending}
             onClick={() => subscribe.run(() => subscribeSenior({ seniorId }))}
           >
@@ -99,7 +104,7 @@ export const ConsentSubscriptionControls = ({
         <ActionError failure={subscribe.failure} />
       </div>
 
-      <div>
+      <div className="pt-4">
         <ConfirmActionButton
           label="Unlink senior"
           title="Unlink this senior?"
