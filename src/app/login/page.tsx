@@ -61,7 +61,8 @@ const LoginForm = () => {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [contactNumber, setContactNumber] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [role, setRole] = useState<AccountRole>("caregiver");
   const [loading, setLoading] = useState(false);
 
@@ -86,6 +87,7 @@ const LoginForm = () => {
 
   const handleSignUp = async () => {
     setLoading(true);
+    setPhoneError(null);
 
     // Register through the server action rather than the raw Better Auth
     // client: `registerAccount` creates the account AND exactly one role
@@ -97,10 +99,11 @@ const LoginForm = () => {
       name,
       email,
       password,
-      contactNumber: role === "caregiver" ? contactNumber : undefined,
+      phoneNumber,
     });
     if (!result.ok) {
       setLoading(false);
+      if (result.field === "phoneNumber") setPhoneError(result.message);
       toast.error(result.message);
       return;
     }
@@ -118,9 +121,10 @@ const LoginForm = () => {
     }
 
     toast.success("Account created");
-    // Full-page navigation to the role dashboard; see `handleSignIn` for why
-    // a hard redirect is used instead of `router.push`/`refresh`.
-    redirectToDashboard(await resolvePostAuthPath());
+    // A new account is never verified yet, so go straight to the verification
+    // page (Req 4.1). Full-page navigation; see `handleSignIn` for why a hard
+    // redirect is used instead of `router.push`/`refresh`.
+    redirectToDashboard("/verify");
   };
 
   const inputClass = "h-11 rounded-xl bg-card px-3.5 text-base";
@@ -206,19 +210,34 @@ const LoginForm = () => {
             placeholder="••••••••"
           />
         </div>
-        {isSignUp && role === "caregiver" && (
+        {isSignUp && (
           <div className="space-y-2">
-            <Label htmlFor="contactNumber">Your phone number</Label>
+            <Label htmlFor="phoneNumber">Phone number</Label>
             <Input
-              id="contactNumber"
+              id="phoneNumber"
+              name="phoneNumber"
               type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              required
+              aria-invalid={phoneError !== null}
+              aria-describedby="phoneNumber-help"
               className={inputClass}
-              value={contactNumber}
-              onChange={(e) => setContactNumber(e.target.value)}
-              placeholder="+1 555 010 0100"
+              value={phoneNumber}
+              onChange={(e) => {
+                setPhoneNumber(e.target.value);
+                setPhoneError(null);
+              }}
+              placeholder="+1 555 123 4567"
             />
-            <p className="text-[13px] text-muted-foreground">
-              We call this number if a suspicious call is detected.
+            {phoneError && (
+              <p role="alert" className="text-[13px] font-medium text-alert">
+                {phoneError}
+              </p>
+            )}
+            <p id="phoneNumber-help" className="text-[13px] text-muted-foreground">
+              We text a code to confirm this number.
+              {role === "caregiver" && " We also call it if a suspicious call is detected."}
             </p>
           </div>
         )}

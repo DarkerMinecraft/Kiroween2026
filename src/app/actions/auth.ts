@@ -26,6 +26,11 @@ import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
+import {
+  createPhoneVerificationForUser,
+  issueEmailVerification,
+} from "@/lib/verification-service";
+import { logError } from "@/lib/log-redaction";
 import { dashboardPathForRole } from "@/lib/role-routing";
 import { isPlaceholderEmail, placeholderEmailFor } from "@/lib/placeholder-email";
 import { normalizeUsername, usernameProblem } from "@/lib/username";
@@ -77,11 +82,11 @@ export interface RegisterCaregiverInput {
   readonly password: string;
   readonly name: string;
   /**
-   * The Caregiver's first Caregiver_Contact_Number as typed. The sign-up form
-   * requires it; when present it is normalized to E.164 and stored as the
-   * primary number (Req 6.12).
+   * The sign-up phone number as typed, required for both roles. It is
+   * normalized to E.164, stored as `User.verificationPhoneNumber`, and for
+   * Caregivers also becomes the primary Caregiver_Contact_Number.
    */
-  readonly contactNumber?: string;
+  readonly phoneNumber: string;
 }
 
 /** Roles that may register through the public sign-up form. */
@@ -353,19 +358,15 @@ export const registerAccount = async (
       message: "Email is not a valid address",
     };
 
-  // Normalize the contact number before any write so an invalid one creates no
-  // account (Req 6.12).
-  let contactE164: string | undefined;
-  if (role === "caregiver" && input.contactNumber !== undefined) {
-    const normalized = normalizeToE164(input.contactNumber, defaultRegion());
-    if (!normalized.ok)
-      return {
-        ok: false,
-        field: "contactNumber",
-        message: "Enter a valid phone number",
-      };
-    contactE164 = normalized.e164;
-  }
+  // Normalize the phone number before any write so an invalid one creates no
+  // account (Req 1.3, 1.4).
+  const rawPhone = typeof input.phoneNumber === "string" ? input.phoneNumber : "";
+  if (rawPhone.trim() === "")
+    return { ok: false, field: "phoneNumber", message: "Phone number is required" };
+  const normalized = normalizeToE164(rawPhone, defaultRegion());
+  if (!normalized.ok)
+    return { ok: false, field: "phoneNumber", message: "Enter a valid phone number" };
+  const phoneE164 = normalized.e164;
 
   const duplicate = await emailAlreadyRegistered(email);
   if (!duplicate.ok)
@@ -377,28 +378,48 @@ export const registerAccount = async (
       message: "This email is already registered",
     };
 
+  // A number already verified by another account is rejected (Req 1.5).
+  try {
+    const taken = await prisma.user.findFirst({
+      where: { verificationPhoneNumber: phoneE164, phoneVerified: true },
+      select: { id: true },
+    });
+    if (taken)
+      return {
+        ok: false,
+        field: "phoneNumber",
+        message: "This phone number is already registered",
+      };
+  } catch {
+    return { ok: false, field: "form", message: GENERIC_FAILURE_MESSAGE };
+  }
+
   const account = await createAccount(name, email, password);
   if (!account.ok)
     return { ok: false, field: "email", message: account.message };
 
   try {
-    if (role === "partner") {
-      await prisma.partnerProfile.create({ data: { userId: account.userId } });
-    } else {
-      // The nested create makes the profile and its primary number one atomic
-      // write; a failure rolls back both and the orphan account is removed.
-      await prisma.caregiverProfile.create({
-        data:
-          contactE164 === undefined
-            ? { userId: account.userId }
-            : {
-                userId: account.userId,
-                contactNumbers: {
-                  create: { e164Number: contactE164, isPrimary: true },
-                },
-              },
+    // The phone number, role profile and (for Caregivers) the primary contact
+    // number commit together; a failure rolls back all of them and the orphan
+    // account is removed below.
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: account.userId },
+        data: { verificationPhoneNumber: phoneE164, phoneVerified: false },
       });
-    }
+      if (role === "partner") {
+        await tx.partnerProfile.create({ data: { userId: account.userId } });
+      } else {
+        await tx.caregiverProfile.create({
+          data: {
+            userId: account.userId,
+            contactNumbers: {
+              create: { e164Number: phoneE164, isPrimary: true },
+            },
+          },
+        });
+      }
+    });
   } catch {
     // Roll back the orphaned account so no User is left without a role row,
     // then report a typed failure instead of re-throwing — a profile-write
@@ -406,6 +427,15 @@ export const registerAccount = async (
     // rollback is retained exactly: no partial writes remain.
     await prisma.user.delete({ where: { id: account.userId } }).catch(() => {});
     return { ok: false, field: "form", message: GENERIC_FAILURE_MESSAGE };
+  }
+
+  // Best effort: the account is kept if either send fails; /verify shows the
+  // pending state and offers a resend (Req 2.8, 3.12).
+  try {
+    await issueEmailVerification({ id: account.userId, name, email });
+    await createPhoneVerificationForUser(account.userId, phoneE164);
+  } catch {
+    logError("[registration] sending verification messages failed");
   }
 
   return { ok: true };

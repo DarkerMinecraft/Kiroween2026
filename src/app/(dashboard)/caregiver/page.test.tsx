@@ -13,6 +13,8 @@ const resolveRole = vi.fn();
 const loadLinkedSeniors = vi.fn();
 const loadLinkedSeniorStatuses = vi.fn();
 const loadSeniorDetail = vi.fn();
+const countAvailableSeats = vi.fn();
+const confirmCheckoutSession = vi.fn();
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
@@ -26,10 +28,20 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/authz", () => ({
   resolveRole: (...args: unknown[]) => resolveRole(...args),
 }));
+vi.mock("@/lib/verification-gate", () => ({
+  checkVerificationGate: async () => ({ status: "verified" }),
+}));
 vi.mock("@/lib/dashboard/caregiver", () => ({
   loadLinkedSeniors: (...args: unknown[]) => loadLinkedSeniors(...args),
   loadLinkedSeniorStatuses: (...args: unknown[]) => loadLinkedSeniorStatuses(...args),
   loadSeniorDetail: (...args: unknown[]) => loadSeniorDetail(...args),
+  resolveFamilyPlanPriceCents: () => 1499,
+}));
+vi.mock("@/lib/billing-seats", () => ({
+  countAvailableSeats: (...args: unknown[]) => countAvailableSeats(...args),
+}));
+vi.mock("@/lib/checkout", () => ({
+  confirmCheckoutSession: (...args: unknown[]) => confirmCheckoutSession(...args),
 }));
 vi.mock("@/components/dashboard/known-contacts-manager", () => ({
   KnownContactsManager: () => <div data-testid="known-contacts-manager" />,
@@ -40,8 +52,10 @@ vi.mock("@/components/dashboard/blocked-numbers-manager", () => ({
 vi.mock("@/components/dashboard/local-time", () => ({
   LocalTime: () => <span>local-time</span>,
 }));
-vi.mock("./_components/add-senior-form", () => ({
-  AddSeniorForm: () => <form data-testid="add-senior-form">Add senior form</form>,
+vi.mock("./_components/add-senior-button", () => ({
+  AddSeniorButton: ({ availableSeats, defaultOpen }: { availableSeats: number; defaultOpen?: boolean }) => (
+    <button data-testid="add-senior-button" data-seats={availableSeats} data-open={String(!!defaultOpen)} />
+  ),
 }));
 vi.mock("./_components/consent-subscription-controls", () => ({
   ConsentSubscriptionControls: () => <div data-testid="consent-controls" />,
@@ -91,16 +105,22 @@ const makeDetail = (overrides: Partial<SeniorDetail> = {}): SeniorDetail => ({
 });
 
 const render = async (
-  opts: { seniors?: unknown[]; detail?: SeniorDetail | null } = {},
+  opts: {
+    seniors?: unknown[];
+    detail?: SeniorDetail | null;
+    seats?: number;
+    query?: Record<string, string>;
+  } = {},
 ): Promise<string> => {
-  const { seniors = [], detail = null } = opts;
+  const { seniors = [], detail = null, seats = 0, query = {} } = opts;
+  countAvailableSeats.mockResolvedValue(seats);
   getSession.mockResolvedValue({ user: { id: "user-1" } });
   resolveRole.mockResolvedValue(ROLES.caregiver);
   loadLinkedSeniors.mockResolvedValue(seniors);
   loadLinkedSeniorStatuses.mockResolvedValue({ s1: SENIOR_STATUSES.setupIncomplete });
   loadSeniorDetail.mockResolvedValue(detail);
   const props = {
-    searchParams: Promise.resolve(detail ? { senior: "s1" } : {}),
+    searchParams: Promise.resolve(detail ? { senior: "s1", ...query } : query),
   } as unknown as Parameters<typeof CaregiverDashboardPage>[0];
   return renderToStaticMarkup((await CaregiverDashboardPage(props)) as ReactElement);
 };
@@ -111,6 +131,8 @@ beforeEach(() => {
   loadLinkedSeniors.mockReset();
   loadLinkedSeniorStatuses.mockReset();
   loadSeniorDetail.mockReset();
+  countAvailableSeats.mockReset();
+  confirmCheckoutSession.mockReset();
 });
 
 describe("Caregiver_Dashboard page", () => {
@@ -124,13 +146,47 @@ describe("Caregiver_Dashboard page", () => {
     expect(loadLinkedSeniors).not.toHaveBeenCalled();
   });
 
-  it("shows the Add senior form and no old empty-state text when there are no seniors", async () => {
+  it("offers to start a plan when there are no seniors and no paid seat", async () => {
     const html = await render();
-    expect(html).toContain('data-testid="add-senior-form"');
-    expect(html).not.toContain("Linked seniors");
+    expect(html).toContain("Protect someone you");
+    expect(html).toContain('data-seats="0"');
     expect(html).not.toContain("Select a senior");
   });
 
+  it("asks to add the senior once a seat is paid for", async () => {
+    const html = await render({ seats: 1 });
+    expect(html).toContain("Your plan is");
+    expect(html).toContain('data-seats="1"');
+  });
+
+  it("confirms the Stripe session and opens the add dialog after payment", async () => {
+    confirmCheckoutSession.mockResolvedValue({ ok: true, outcome: "seat_created" });
+    const html = await render({ seats: 1, query: { checkout: "paid", session_id: "cs_test_fake" } });
+    expect(confirmCheckoutSession).toHaveBeenCalledWith({
+      caregiverUserId: "user-1",
+      sessionId: "cs_test_fake",
+    });
+    expect(html).toContain("Payment received.");
+    expect(html).toContain('data-open="true"');
+  });
+
+  it("warns when the returned payment cannot be confirmed", async () => {
+    confirmCheckoutSession.mockResolvedValue({ ok: false, reason: "unpaid" });
+    const html = await render({ query: { checkout: "paid", session_id: "cs_test_fake" } });
+    expect(html).toContain("We could not confirm that payment");
+  });
+
+  it("does not confirm anything when checkout was canceled", async () => {
+    const html = await render({ query: { checkout: "canceled" } });
+    expect(confirmCheckoutSession).not.toHaveBeenCalled();
+    expect(html).toContain("Checkout was canceled");
+  });
+
+  it("shows the summary strip once seniors are linked", async () => {
+    const html = await render({ seniors: [senior], seats: 2 });
+    expect(html).toContain("Seats ready");
+    expect(html).toContain('data-seats="2"');
+  });
   it("shows the Setup_Checklist with Done and To do for a selected senior", async () => {
     const html = await render({ seniors: [senior], detail: makeDetail() });
     expect(html).toContain("Setup checklist");

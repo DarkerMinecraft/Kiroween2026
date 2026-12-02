@@ -20,6 +20,8 @@ const { authMock, prismaMock } = vi.hoisted(() => {
   const prismaMock = {
     user: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      update: vi.fn(),
       delete: vi.fn(),
     },
     caregiverProfile: {
@@ -28,6 +30,7 @@ const { authMock, prismaMock } = vi.hoisted(() => {
     seniorProfile: {
       create: vi.fn(),
     },
+    $transaction: vi.fn(),
   };
 
   return { authMock, prismaMock };
@@ -35,6 +38,10 @@ const { authMock, prismaMock } = vi.hoisted(() => {
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/verification-service", () => ({
+  issueEmailVerification: vi.fn(async () => ({ ok: true })),
+  createPhoneVerificationForUser: vi.fn(async () => ({ ok: true, pending: true })),
+}));
 
 // Imported after the mocks are registered so the module picks up the mocks.
 import { createSeniorProfile, registerCaregiver } from "./auth";
@@ -44,6 +51,7 @@ const validInput = {
   email: "Care.Giver@Example.com",
   password: "a-good-password",
   name: "Care Giver",
+  phoneNumber: "(415) 555-0123",
 };
 
 /** Makes `signUpEmail` resolve with a Better Auth user carrying `userId`. */
@@ -53,6 +61,9 @@ const resolveSignUp = (userId: string) =>
 beforeEach(() => {
   // Default: no duplicate email, successful account + profile creation.
   prismaMock.user.findUnique.mockResolvedValue(null);
+  prismaMock.user.findFirst.mockResolvedValue(null);
+  prismaMock.user.update.mockResolvedValue({});
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.caregiverProfile.create.mockResolvedValue({ id: "cg_1" });
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
@@ -163,18 +174,25 @@ describe("registerCaregiver - success and role assignment (Req 1.3)", () => {
     });
     expect(prismaMock.caregiverProfile.create).toHaveBeenCalledTimes(1);
     expect(prismaMock.caregiverProfile.create).toHaveBeenCalledWith({
-      data: { userId: "u_new" },
+      data: {
+        userId: "u_new",
+        contactNumbers: { create: { e164Number: "+14155550123", isPrimary: true } },
+      },
     });
     // The Caregiver role is the only profile row created; no Senior row.
     expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
   });
 
-  it("stores the sign-up contact number as the primary CaregiverContactNumber in E.164 (Req 6.12)", async () => {
+  it("stores the sign-up phone number on the User and as the primary CaregiverContactNumber in E.164 (Req 1.6, 1.7)", async () => {
     resolveSignUp("u_phone");
 
-    const result = await registerCaregiver({ ...validInput, contactNumber: "(415) 555-0123" });
+    const result = await registerCaregiver({ ...validInput, phoneNumber: "(415) 555-0123" });
 
     expect(result).toEqual({ ok: true });
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: "u_phone" },
+      data: { verificationPhoneNumber: "+14155550123", phoneVerified: false },
+    });
     expect(prismaMock.caregiverProfile.create).toHaveBeenCalledWith({
       data: {
         userId: "u_phone",
@@ -183,12 +201,36 @@ describe("registerCaregiver - success and role assignment (Req 1.3)", () => {
     });
   });
 
-  it("rejects an invalid contact number with a contactNumber field error and creates no account", async () => {
-    const result = await registerCaregiver({ ...validInput, contactNumber: "abc" });
+  it("rejects an invalid phone number with a phoneNumber field error and creates no account (Req 1.4)", async () => {
+    const result = await registerCaregiver({ ...validInput, phoneNumber: "abc" });
 
-    expect(result).toMatchObject({ ok: false, field: "contactNumber" });
+    expect(result).toEqual({ ok: false, field: "phoneNumber", message: "Enter a valid phone number" });
     expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
     expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects an empty phone number with a required error (Req 1.3)", async () => {
+    const result = await registerCaregiver({ ...validInput, phoneNumber: "  " });
+
+    expect(result).toEqual({ ok: false, field: "phoneNumber", message: "Phone number is required" });
+    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+  });
+
+  it("rejects a number already verified on another account and creates no account (Req 1.5)", async () => {
+    prismaMock.user.findFirst.mockResolvedValue({ id: "other" });
+
+    const result = await registerCaregiver(validInput);
+
+    expect(result).toEqual({
+      ok: false,
+      field: "phoneNumber",
+      message: "This phone number is already registered",
+    });
+    expect(prismaMock.user.findFirst).toHaveBeenCalledWith({
+      where: { verificationPhoneNumber: "+14155550123", phoneVerified: true },
+      select: { id: true },
+    });
+    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
   });
 
   it("removes the orphaned account when the CaregiverProfile write fails (no partial writes)", async () => {
@@ -390,6 +432,7 @@ describe("password safety (Req 2.4) — the raw password never reaches result.me
     email: "safe.user@example.com",
     password: "S3cr3t-leak-canary-password",
     name: "Safe User",
+    phoneNumber: "(415) 555-0123",
   };
 
   /** Asserts a failure result carries no password on its `message`. */

@@ -1,10 +1,10 @@
 # Kiroween2026
 
-[![CI](https://github.com/DarkerMinecraft/Kiroween2026/actions/workflows/ci.yml/badge.svg)](https://github.com/DarkerMinecraft/Kiroween2026/actions/workflows/ci.yml)
+[![Deploy](https://github.com/DarkerMinecraft/Kiroween2026/actions/workflows/deploy.yml/badge.svg)](https://github.com/DarkerMinecraft/Kiroween2026/actions/workflows/deploy.yml)
 
 A full-stack [Next.js](https://nextjs.org) app with authentication and a database layer.
 
-The badge above reflects the latest [CI run](https://github.com/DarkerMinecraft/Kiroween2026/actions/workflows/ci.yml) on `main`, which lints, runs the full test suite, and builds the app on every push and pull request.
+The badge above reflects the latest [CI run](https://github.com/DarkerMinecraft/Kiroween2026/actions/workflows/deploy.yml) on `main`, which lints, runs the full test suite, and builds the app on every push and pull request.
 
 ## Stack
 

@@ -387,3 +387,99 @@ export const setPartnerQuantity = async (
     quantity: quantityFromSubscription(updated) ?? clamped,
   };
 };
+
+/** A hosted Stripe Checkout session a Caregiver is sent to in order to pay. */
+export interface CheckoutSessionRef {
+  /** The Checkout session id. */
+  readonly id: string;
+  /** The hosted payment page URL to redirect the browser to. */
+  readonly url: string;
+}
+
+/** A paid Checkout session read back from Stripe, reduced to what Mabel stores. */
+export interface PaidCheckoutSession {
+  readonly sessionId: string;
+  readonly stripeCustomerId: string | null;
+  readonly stripeSubscriptionId: string;
+  readonly state: SubscriptionState;
+  /** The CaregiverProfile id stamped when the session was created. */
+  readonly caregiverId: string | null;
+  /** Set when the Caregiver paid for an existing Senior. */
+  readonly seniorId: string | null;
+}
+
+/**
+ * Creates a hosted Checkout session for one Family_Plan seat.
+ *
+ * Payment comes first: no Senior has to exist yet. `seniorId` is stamped into
+ * the metadata only when the Caregiver is paying for an already-added Senior.
+ * `caregiverId` is stamped so a webhook can verify who the seat belongs to.
+ */
+export const createFamilyCheckoutSession = async (params: {
+  stripeCustomerId: string;
+  caregiverId: string;
+  successUrl: string;
+  cancelUrl: string;
+  seniorId?: string;
+  priceId?: string;
+}): Promise<CheckoutSessionRef> => {
+  const operation = "createFamilyCheckoutSession";
+  const stripe = resolveClient(operation);
+  const price = resolvePriceId(operation, "STRIPE_FAMILY_PRICE_ID", params.priceId);
+  const metadata: Record<string, string> = { caregiverId: params.caregiverId };
+  if (params.seniorId) metadata.seniorId = params.seniorId;
+  const session = await callStripe(operation, () =>
+    stripe.checkout.sessions.create({
+      mode: "subscription",
+      customer: params.stripeCustomerId,
+      line_items: [{ price, quantity: 1 }],
+      success_url: params.successUrl,
+      cancel_url: params.cancelUrl,
+      metadata,
+      subscription_data: { metadata },
+    }),
+  );
+  if (!session.url) {
+    throw new BillingError(operation, "Stripe did not return a Checkout URL");
+  }
+  return { id: session.id, url: session.url };
+};
+
+/**
+ * Reads a Checkout session back from Stripe and returns it only when it is
+ * complete and paid. Returns `null` for an unpaid or unfinished session, so
+ * callers never grant a seat on an unverified redirect.
+ */
+export const retrievePaidCheckoutSession = async (
+  sessionId: string,
+): Promise<PaidCheckoutSession | null> => {
+  const operation = "retrievePaidCheckoutSession";
+  const stripe = resolveClient(operation);
+  const session = await callStripe(operation, () =>
+    stripe.checkout.sessions.retrieve(sessionId, { expand: ["subscription"] }),
+  );
+  return paidSessionFrom(session);
+};
+
+/**
+ * Reduces a Checkout session to a {@link PaidCheckoutSession}. The session must
+ * be `complete` and `paid` (or `no_payment_required`) and carry an expanded
+ * subscription; anything else yields `null`.
+ */
+export const paidSessionFrom = (session: Stripe.Checkout.Session): PaidCheckoutSession | null => {
+  if (session.mode !== "subscription" || session.status !== "complete") return null;
+  if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
+    return null;
+  }
+  const subscription = session.subscription;
+  if (!subscription || typeof subscription === "string") return null;
+  const customer = session.customer;
+  return {
+    sessionId: session.id,
+    stripeCustomerId: typeof customer === "string" ? customer : (customer?.id ?? null),
+    stripeSubscriptionId: subscription.id,
+    state: subscriptionStateFromStripe(subscription.status),
+    caregiverId: session.metadata?.caregiverId || null,
+    seniorId: session.metadata?.seniorId || null,
+  };
+};

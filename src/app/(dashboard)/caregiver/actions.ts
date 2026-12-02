@@ -20,6 +20,8 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { AuthorizationError, assertCareLink } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { assignSeatToSenior, findAvailableSeatId } from "@/lib/billing-seats";
+import { startFamilyCheckout } from "@/lib/checkout";
 import { createSeniorProfile as createSeniorProfileAction, removeCareLink as removeCareLinkAction } from "@/app/actions/care-links";
 import { savePersonalNumber as savePersonalNumberAction } from "@/app/actions/personal-number";
 import { provisionProtectionNumber as provisionAction, releaseProtectionNumber as releaseAction } from "@/app/actions/provisioning";
@@ -131,6 +133,8 @@ export interface DashboardActionResult {
   readonly unmetConditions?: readonly string[];
   /** The new Senior's id after a successful add. */
   readonly seniorId?: string;
+  /** Stripe Checkout URL to send the browser to, after starting a payment. */
+  readonly url?: string;
 }
 
 const UNAUTHENTICATED: DashboardActionResult = {
@@ -177,7 +181,45 @@ export const addSenior = async (input: {
 }): Promise<DashboardActionResult> => {
   const caregiverUserId = await sessionUserId();
   if (!caregiverUserId) return UNAUTHENTICATED;
-  return finish(await createSeniorProfileAction({ ...input, caregiverUserId }));
+  // Payment comes first: adding a senior uses up one paid seat.
+  const seatId = await findAvailableSeatId(caregiverUserId);
+  if (!seatId) {
+    return {
+      ok: false,
+      code: "payment_required",
+      message: "Start a plan to add a senior.",
+    };
+  }
+  const result = await createSeniorProfileAction({ ...input, caregiverUserId });
+  if (result.ok) {
+    // If a concurrent add took the seat first, the senior still exists but is
+    // not subscribed; the dashboard shows Subscribe for them.
+    await assignSeatToSenior(seatId, result.seniorId);
+  }
+  return finish(result);
+};
+
+/** Starts Stripe Checkout, for a new seat or for an existing senior. */
+export const startCheckout = async (input?: {
+  seniorId?: string;
+}): Promise<DashboardActionResult> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return UNAUTHENTICATED;
+  const seniorId = input?.seniorId;
+  if (seniorId) {
+    const denied = await requireLink(caregiverUserId, seniorId);
+    if (denied) return denied;
+    // Use an already-paid seat before charging again.
+    const hasRow = await prisma.subscription.findUnique({ where: { seniorId }, select: { id: true } });
+    const seatId = hasRow ? null : await findAvailableSeatId(caregiverUserId);
+    if (seatId && (await assignSeatToSenior(seatId, seniorId))) {
+      revalidatePath(CAREGIVER_DASHBOARD_PATH);
+      return { ok: true };
+    }
+  }
+  const result = await startFamilyCheckout({ caregiverUserId, seniorId });
+  if (!result.ok) return { ok: false, code: result.code, message: result.message };
+  return { ok: true, url: result.url };
 };
 
 /** Saves the Senior's Personal_Number (Req 2). */

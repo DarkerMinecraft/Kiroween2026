@@ -1,64 +1,78 @@
 name: Deploy
-
-# Deploys to Azure Container Apps after CI succeeds on main. Authenticates to
-# Azure with GitHub OIDC (federated credential on the user-assigned managed
-# identity `id-github-deploy`), so no username, password or client secret is
-# stored in GitHub. Runtime env vars live on the Container App itself
+# On every push to main: run the CI checks and build the image in parallel, then
+# (only if both pass) migrate the database and roll out the new revision.
+# Authenticates to Azure with GitHub OIDC (federated credential on the
+# user-assigned managed identity `id-github-deploy`), so no secret is stored in
+# GitHub. Runtime env vars live on the Container App itself
 # (see scripts/azure/push-env.*), not in this workflow.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
-
 # Never run two deployments at once; let a running one finish.
 concurrency:
   group: deploy
   cancel-in-progress: false
-
 permissions:
   id-token: write # request the OIDC token for azure/login
   contents: read
-
 env:
   RESOURCE_GROUP: rg-mabel
   CONTAINER_APP: ca-mabel
   REGISTRY: mabelkiroween
   IMAGE: mabel
   APP_URL: https://mabel.darkermine.dev
-
 jobs:
-  deploy:
-    name: Build image & roll out
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+  image:
+    name: Build & push image
     runs-on: ubuntu-latest
-    # Manual runs always deploy; automatic runs only when CI passed.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          # For workflow_run this is the commit CI verified; for manual runs the default ref.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-
-      - name: Azure login (OIDC)
-        uses: azure/login@v3
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - name: Log in to ACR
+        run: az acr login --name "$REGISTRY"
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push
+        # NEXT_PUBLIC_* values are inlined at build time, hence the build arg.
+        # Layer cache lives in GitHub Actions cache, so unchanged dependency
+        # layers are reused between runs.
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}.azurecr.io/${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.REGISTRY }}.azurecr.io/${{ env.IMAGE }}:latest
+          build-args: |
+            NEXT_PUBLIC_BETTER_AUTH_URL=${{ env.APP_URL }}
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+  release:
+    name: Migrate & roll out
+    needs: [ci, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-
       - name: Install dependencies
         # The Prisma CLI (a devDependency) runs the migrations.
-        run: npm ci
-
+        run: npm ci --no-audit --no-fund
       - name: Apply Prisma migrations
         # The connection string is read from the Container App's own secret, so the
         # database password is never stored in GitHub. The runner's IP is allowed
@@ -69,28 +83,17 @@ jobs:
           set -euo pipefail
           DATABASE_URL="$(az containerapp secret show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --secret-name database-url --query value -o tsv)"
           echo "::add-mask::$DATABASE_URL"
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Container App secret database-url is empty or missing; run scripts/azure/push-env first."
+            exit 1
+          fi
           export DATABASE_URL
-
           RUNNER_IP="$(curl -fsS https://api.ipify.org)"
           az postgres flexible-server firewall-rule create -g "$RESOURCE_GROUP" -s "$PG_SERVER" \
             -n "gha-${{ github.run_id }}" --start-ip-address "$RUNNER_IP" --end-ip-address "$RUNNER_IP" -o none
           trap 'az postgres flexible-server firewall-rule delete -g "$RESOURCE_GROUP" -s "$PG_SERVER" -n "gha-${{ github.run_id }}" --yes -o none' EXIT
-
           sleep 20  # firewall rules take a moment to apply
           npx prisma migrate deploy --config prisma7.config.ts
-
-      - name: Build image in ACR
-        # NEXT_PUBLIC_* values are inlined at build time, hence the build arg.
-        run: |
-          az acr build \
-            --registry "$REGISTRY" \
-            --resource-group "$RESOURCE_GROUP" \
-            --image "$IMAGE:${{ github.sha }}" \
-            --image "$IMAGE:latest" \
-            --build-arg NEXT_PUBLIC_BETTER_AUTH_URL="$APP_URL" \
-            --build-arg GIT_SHA="${{ github.sha }}" \
-            .
-
       - name: Roll out new revision
         run: |
           az containerapp update \
@@ -98,7 +101,6 @@ jobs:
             --name "$CONTAINER_APP" \
             --image "$REGISTRY.azurecr.io/$IMAGE:${{ github.sha }}" \
             --output none
-
       - name: Verify deployment is online
         # Fails the job unless the new commit is serving and /api/health reports
         # the database is up. Uses the always-resolvable Azure hostname.
@@ -106,9 +108,8 @@ jobs:
           fqdn=$(az containerapp show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --query properties.configuration.ingress.fqdn -o tsv)
           url="https://$fqdn/api/health"
           echo "Checking $url for commit ${{ github.sha }}"
-
-          for attempt in $(seq 1 30); do
-            code=$(curl -s -o health.json -w '%{http_code}' --max-time 15 "$url" || true)
+          for attempt in $(seq 1 60); do
+            code=$(curl -s -o health.json -w '%{http_code}' --max-time 10 "$url" || true)
             if [ "$code" = "200" ] && grep -q "\"commit\":\"${{ github.sha }}\"" health.json; then
               echo "Healthy after $attempt attempt(s):"; cat health.json; echo
               {
@@ -120,13 +121,11 @@ jobs:
               exit 0
             fi
             echo "Attempt $attempt: HTTP $code, waiting for the new revision..."
-            sleep 10
+            sleep 5
           done
-
           echo "::error::Deployment did not become healthy. Last response:"; cat health.json || true
           az containerapp logs show -g "$RESOURCE_GROUP" -n "$CONTAINER_APP" --tail 50 --format text || true
           exit 1
-
       - name: Check public domain
         # Informational: the custom domain depends on Cloudflare DNS, so a failure
         # here warns instead of failing a deploy that is healthy on Azure.

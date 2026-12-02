@@ -5,7 +5,7 @@ import {
   cancelSubscription,
   confirmConsent,
   revokeConsent,
-  subscribeSenior,
+  startCheckout,
   unlinkSenior,
 } from "@/app/(dashboard)/caregiver/actions";
 import { Button } from "@/components/ui/button";
@@ -94,10 +94,18 @@ export const ConsentSubscriptionControls = ({
           <Button
             className={PRIMARY}
             disabled={subscribe.isPending}
-            onClick={() => subscribe.run(() => subscribeSenior({ seniorId }))}
+            onClick={() =>
+              subscribe.run(
+                async () => {
+                  const result = await startCheckout({ seniorId });
+                  if (result.ok && result.url) window.location.assign(result.url);
+                  return result;
+                },
+              )
+            }
           >
             {subscribe.isPending
-              ? "Subscribing…"
+              ? "Opening checkout…"
               : `Subscribe · ${formatMonthlyPrice(familyPlanPriceCents)}`}
           </Button>
         )}

@@ -13,22 +13,56 @@ datasource db {
 }
 
 model User {
-  id            String    @id
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
-  username      String?   @unique
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  sessions      Session[]
-  accounts      Account[]
+  id                      String    @id
+  name                    String
+  email                   String    @unique
+  emailVerified           Boolean   @default(false)
+  image                   String?
+  username                String?   @unique
+  // E.164; required for public Caregiver/Partner registration, null for Seniors
+  verificationPhoneNumber String?
+  phoneVerified           Boolean   @default(false)
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  sessions                Session[]
+  accounts                Account[]
 
-  caregiverProfile CaregiverProfile?
-  seniorProfile    SeniorProfile?
-  partnerProfile   PartnerProfile?
+  caregiverProfile     CaregiverProfile?
+  seniorProfile        SeniorProfile?
+  partnerProfile       PartnerProfile?
+  phoneVerifications   PhoneVerification[]
+  verificationSendLogs VerificationSendLog[]
 
+  @@index([verificationPhoneNumber])
   @@map("user")
+}
+
+// A Prelude phone verification. Stores only Prelude's id, its status and timestamps,
+// never the code. status: "pending" | "verified" | "superseded" | "exhausted" | "expired".
+model PhoneVerification {
+  id                  String   @id @default(cuid())
+  userId              String
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preludeVerificationId String @unique
+  status              String
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([userId, status])
+  @@map("phone_verification")
+}
+
+// One row per verification send that reached Resend/Prelude; backs the hourly
+// rate limit. channel: "email" | "sms".
+model VerificationSendLog {
+  id      String   @id @default(cuid())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel String
+  sentAt  DateTime @default(now())
+
+  @@index([userId, channel, sentAt])
+  @@map("verification_send_log")
 }
 
 model Session {
@@ -320,6 +354,7 @@ model BillingAccount {
   partnerId        String?           @unique
   partner          PartnerProfile?   @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   stripeCustomerId String            @unique
+  subscriptions    Subscription[]
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
 
@@ -336,12 +371,17 @@ model Subscription {
   senior               SeniorProfile?  @relation(fields: [seniorId], references: [id], onDelete: Cascade)
   partnerId            String?         @unique // Partner per-member plan
   partner              PartnerProfile? @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  // Owning Billing_Account. Set for Caregiver-paid plans. A row with this set and
+  // no seniorId/partnerId is a prepaid, unassigned seat awaiting a new Senior.
+  billingAccountId     String?
+  billingAccount       BillingAccount? @relation(fields: [billingAccountId], references: [id], onDelete: Cascade)
   state                String // SUBSCRIPTION_STATES (mirrors Stripe)
   monthlyPriceCents    Int? // Family_Plan price snapshot
   quantity             Int? // Partner per-member billed quantity (>= 0)
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
+  @@index([billingAccountId])
   @@map("subscription")
 }
 

@@ -136,6 +136,7 @@ describe("public sign-up rejects placeholder-domain emails", () => {
       const result = await registerAccount({
         ...base,
         role,
+        phoneNumber: "(415) 555-0123",
         email: "Margaret_H@Senior.Mabel.Invalid",
       });
 

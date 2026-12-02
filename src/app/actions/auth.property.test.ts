@@ -33,8 +33,11 @@ const { authMock, prismaMock } = vi.hoisted(() => {
   const prismaMock = {
     user: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
+      update: vi.fn(),
       delete: vi.fn(),
     },
+    $transaction: vi.fn(),
     caregiverProfile: {
       create: vi.fn(),
       findUnique: vi.fn(),
@@ -53,6 +56,10 @@ const { authMock, prismaMock } = vi.hoisted(() => {
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/verification-service", () => ({
+  issueEmailVerification: vi.fn(async () => ({ ok: true })),
+  createPhoneVerificationForUser: vi.fn(async () => ({ ok: true, pending: true })),
+}));
 
 // `next/headers` is only used by `resolvePostAuthPath`; stub it so the action
 // can run outside a request scope. `cookies()` backs the role-hint cookie the
@@ -124,11 +131,13 @@ const validInput = {
   email: "Care.Giver@Example.com",
   password: "a-good-password",
   name: "Care Giver",
+  phoneNumber: "(415) 555-0123",
 };
 
 beforeEach(() => {
   // Default: no duplicate email, successful account + profile creation.
   prismaMock.user.findUnique.mockResolvedValue(null);
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.caregiverProfile.create.mockResolvedValue({ id: "cg_1" });
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
@@ -217,7 +226,7 @@ describe("Property 2a: zod boundaries must match the hand-rolled validators (Req
         authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_x" } });
 
         const expected = referenceValidate({ name, email, password });
-        const result = await registerCaregiver({ name, email, password });
+        const result = await registerCaregiver({ name, email, password, phoneNumber: validInput.phoneNumber });
 
         if (expected) {
           // REJECT: identical field + message, and no account/profile created.
@@ -370,7 +379,10 @@ describe("Property 2c: exactly-one-profile creation is preserved (Req 3.1, 3.4)"
         expect(result).toEqual({ ok: true });
         expect(prismaMock.caregiverProfile.create).toHaveBeenCalledTimes(1);
         expect(prismaMock.caregiverProfile.create).toHaveBeenCalledWith({
-          data: { userId },
+          data: {
+            userId,
+            contactNumbers: { create: { e164Number: "+14155550123", isPrimary: true } },
+          },
         });
         expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
       }),

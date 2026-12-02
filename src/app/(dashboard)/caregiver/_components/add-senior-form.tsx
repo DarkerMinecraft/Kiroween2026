@@ -16,7 +16,7 @@ const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
  * Add senior form. Typed values survive a failure except the password; on
  * success the new Senior is selected in the dashboard.
  */
-export const AddSeniorForm = () => {
+export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
   const router = useRouter();
   const { run, isPending, failure } = useDashboardAction();
   const [name, setName] = useState("");
@@ -43,6 +43,7 @@ export const AddSeniorForm = () => {
         setEmail("");
         setUsername("");
         setPersonalNumber("");
+        onAdded?.();
         if (result.seniorId) router.push(`/caregiver?senior=${result.seniorId}`);
       },
     );

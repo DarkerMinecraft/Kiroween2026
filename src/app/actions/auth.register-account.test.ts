@@ -6,15 +6,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { authMock, prismaMock } = vi.hoisted(() => ({
   authMock: { api: { signUpEmail: vi.fn(), getSession: vi.fn() } },
   prismaMock: {
-    user: { findUnique: vi.fn(), delete: vi.fn() },
+    user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn() },
     seniorProfile: { create: vi.fn() },
     partnerProfile: { create: vi.fn() },
+    $transaction: vi.fn(),
   },
 }));
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/verification-service", () => ({
+  issueEmailVerification: vi.fn(async () => ({ ok: true })),
+  createPhoneVerificationForUser: vi.fn(async () => ({ ok: true, pending: true })),
+}));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ set: vi.fn(), delete: vi.fn() }),
@@ -26,6 +31,7 @@ const base = {
   name: "Pat Partner",
   email: "pat@example.com",
   password: "a-good-password",
+  phoneNumber: "(415) 555-0123",
 };
 
 const expectNoWrites = () => {
@@ -38,6 +44,9 @@ const expectNoWrites = () => {
 
 beforeEach(() => {
   prismaMock.user.findUnique.mockResolvedValue(null);
+  prismaMock.user.findFirst.mockResolvedValue(null);
+  prismaMock.user.update.mockResolvedValue({});
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.caregiverProfile.create.mockResolvedValue({ id: "cg_1" });
   prismaMock.partnerProfile.create.mockResolvedValue({ id: "pt_1" });
@@ -83,14 +92,17 @@ describe("registerAccount partner", () => {
     expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
   });
 
-  it("ignores a contact number for a partner", async () => {
-    const result = await registerAccount({
-      ...base,
-      role: "partner",
-      contactNumber: "not a phone",
-    });
+  it("requires a valid phone number for a partner and stores it without a contact number row", async () => {
+    const bad = await registerAccount({ ...base, role: "partner", phoneNumber: "not a phone" });
+    expect(bad).toEqual({ ok: false, field: "phoneNumber", message: "Enter a valid phone number" });
 
+    const result = await registerAccount({ ...base, role: "partner" });
     expect(result).toEqual({ ok: true });
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: "u_1" },
+      data: { verificationPhoneNumber: "+14155550123", phoneVerified: false },
+    });
+    expect(prismaMock.caregiverProfile.create).not.toHaveBeenCalled();
   });
 
   it("removes the orphaned account when the partner profile write fails", async () => {

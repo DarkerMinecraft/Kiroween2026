@@ -26,18 +26,22 @@ import { CallRecordRow } from "@/components/dashboard/call-record-row";
 import { KnownContactsManager } from "@/components/dashboard/known-contacts-manager";
 import { ProtectionStatus } from "@/components/dashboard/protection-status";
 import { MabelMark } from "@/components/landing/site-nav";
-import { ROLES, type SubscriptionState } from "@/lib/constants";
+import { Lamp } from "@/components/landing/primitives";
+import { countAvailableSeats } from "@/lib/billing-seats";
+import { confirmCheckoutSession } from "@/lib/checkout";
+import { ROLES, SENIOR_STATUSES, type SubscriptionState } from "@/lib/constants";
 import { requireRole } from "@/lib/require-role";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
 import {
   loadLinkedSeniors,
   loadLinkedSeniorStatuses,
   loadSeniorDetail,
+  resolveFamilyPlanPriceCents,
   type SeniorDetail,
 } from "@/lib/dashboard/caregiver";
 import { UNMET_CONDITIONS, type UnmetCondition } from "@/lib/dashboard/forwarding-conditions";
 import { CHECKLIST_STEP_KEYS, type ChecklistStepKey } from "@/lib/dashboard/setup-checklist";
-import { AddSeniorForm } from "./_components/add-senior-form";
+import { AddSeniorButton } from "./_components/add-senior-button";
 import { ConsentSubscriptionControls } from "./_components/consent-subscription-controls";
 import { ContactNumbersManager } from "./_components/contact-numbers-manager";
 import { PersonalNumberForm } from "./_components/personal-number-form";
@@ -71,6 +75,131 @@ const UNMET_LABELS: Record<UnmetCondition, string> = {
 const PANEL = "rounded-2xl border border-line bg-card p-5";
 const H2 = "font-serif text-xl font-medium tracking-[-0.02em]";
 const MONO_LABEL = "font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase";
+
+const PLAN_FEATURES = [
+  "Screens every call before it rings your senior",
+  "Whispers who is calling, so they can decide",
+  "Alerts you the moment a call looks like a scam",
+];
+
+const formatPrice = (cents: number): string => `$${(cents / 100).toFixed(2)}`;
+
+type CheckoutNotice = "paid" | "canceled" | "failed" | null;
+
+/** Notice shown after returning from Stripe Checkout. */
+const CheckoutBanner = ({ notice }: { notice: CheckoutNotice }) => {
+  if (!notice) return null;
+  if (notice === "paid") {
+    return (
+      <div
+        role="status"
+        className="flex items-center gap-3 rounded-2xl border border-line bg-card px-5 py-4 text-sm"
+      >
+        <Lamp />
+        <p>
+          <span className="font-semibold">Payment received.</span>{" "}
+          <span className="text-body">Add your senior to start protecting their calls.</span>
+        </p>
+      </div>
+    );
+  }
+  if (notice === "canceled") {
+    return (
+      <p className="rounded-2xl border border-line bg-sand px-5 py-4 text-sm text-body">
+        Checkout was canceled. You were not charged.
+      </p>
+    );
+  }
+  return (
+    <div
+      role="alert"
+      className="rounded-2xl border border-lamp bg-lamp/15 px-5 py-4 text-sm leading-normal text-ink"
+    >
+      We could not confirm that payment. If you were charged, refresh this page in a
+      minute. It will appear once Stripe confirms it.
+    </div>
+  );
+};
+
+/** First-run panel: explains the plan and starts Checkout, or opens the add dialog once paid. */
+const GetStartedPanel = ({
+  availableSeats,
+  priceCents,
+  autoOpen,
+}: {
+  availableSeats: number;
+  priceCents: number;
+  autoOpen: boolean;
+}) => (
+  <section aria-labelledby="start-h" className={`${PANEL} space-y-6 p-6 min-[900px]:p-8`}>
+    <div className="space-y-2">
+      <p className={MONO_LABEL}>
+        {availableSeats > 0 ? "Step 2 · Add your senior" : "Step 1 · Choose protection"}
+      </p>
+      <h2 id="start-h" className="font-serif text-3xl font-medium tracking-[-0.02em]">
+        {availableSeats > 0 ? (
+          <>
+            Your plan is <em className="font-medium text-navy">ready</em>
+          </>
+        ) : (
+          <>
+            Protect someone you <em className="font-medium text-navy">love</em>
+          </>
+        )}
+      </h2>
+      <p className="max-w-xl text-sm leading-normal text-body">
+        {availableSeats > 0
+          ? "Payment is complete. Enter your senior's details to set up their account and phone number."
+          : "Start a plan, then add your senior. Billing is monthly and you can cancel any time."}
+      </p>
+    </div>
+    <ul className="divide-y divide-line text-sm">
+      {PLAN_FEATURES.map((feature) => (
+        <li key={feature} className="flex items-center gap-3 py-2.5">
+          <Lamp />
+          <span className="text-body">{feature}</span>
+        </li>
+      ))}
+    </ul>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <AddSeniorButton
+        availableSeats={availableSeats}
+        priceCents={priceCents}
+        defaultOpen={autoOpen}
+        label={availableSeats > 0 ? "Add senior" : "Start plan"}
+      />
+      {availableSeats === 0 ? (
+        <p className="text-[13px] text-muted-foreground">
+          {formatPrice(priceCents)} per senior, per month. Secure payment by Stripe.
+        </p>
+      ) : null}
+    </div>
+  </section>
+);
+
+/** Compact counts across all linked seniors. */
+const SummaryStrip = ({
+  total,
+  protectedCount,
+  availableSeats,
+}: {
+  total: number;
+  protectedCount: number;
+  availableSeats: number;
+}) => (
+  <dl className="grid grid-cols-3 divide-x divide-line rounded-2xl border border-line bg-card">
+    {[
+      ["Seniors", total],
+      ["Protected", protectedCount],
+      ["Seats ready", availableSeats],
+    ].map(([label, value]) => (
+      <div key={label} className="px-4 py-3.5 min-[900px]:px-6">
+        <dt className={MONO_LABEL}>{label}</dt>
+        <dd className="mt-1 font-serif text-3xl font-medium tracking-[-0.02em]">{value}</dd>
+      </div>
+    ))}
+  </dl>
+);
 
 /** Full detail for the selected, linked Senior (Req 9.3). */
 const SeniorDetailPanel = ({
@@ -276,11 +405,30 @@ const CaregiverDashboardPage = async (
     loadLinkedSeniorStatuses(caregiverUserId),
   ]);
 
-  const { senior: selectedParam } = await props.searchParams;
+  const {
+    senior: selectedParam,
+    checkout: checkoutParam,
+    session_id: sessionParam,
+  } = await props.searchParams;
   const selectedSeniorId = Array.isArray(selectedParam)
     ? selectedParam[0]
     : selectedParam;
 
+  // Returning from Stripe: verify the session with Stripe before granting a seat.
+  let notice: CheckoutNotice = null;
+  if (checkoutParam === "canceled") notice = "canceled";
+  if (checkoutParam === "paid" && typeof sessionParam === "string") {
+    const confirmed = await confirmCheckoutSession({
+      caregiverUserId,
+      sessionId: sessionParam,
+    });
+    notice = confirmed.ok ? "paid" : "failed";
+  }
+  const availableSeats = await countAvailableSeats(caregiverUserId);
+  const priceCents = resolveFamilyPlanPriceCents();
+  const protectedCount = Object.values(statuses).filter(
+    (status) => status === SENIOR_STATUSES.protected,
+  ).length;
   // Only load detail for a Senior that appears in the linked list; a param for
   // an unlinked Senior still passes through loadSeniorDetail's assertCareLink,
   // which throws and is caught by error.tsx (Req 9.4).
@@ -352,22 +500,34 @@ const CaregiverDashboardPage = async (
               Manage call protection for the seniors you care for.
             </p>
           </div>
-          <SignOutButton />
+          <div className="flex flex-wrap items-start gap-3">
+            {seniors.length > 0 ? (
+              <AddSeniorButton
+                availableSeats={availableSeats}
+                priceCents={priceCents}
+                defaultOpen={notice === "paid"}
+              />
+            ) : null}
+            <SignOutButton />
+          </div>
         </header>
+        <div className="mb-7 space-y-5 empty:hidden">
+          <CheckoutBanner notice={notice} />
+        </div>
 
         {seniors.length === 0 ? (
-          <section aria-labelledby="add-first-h" className={PANEL}>
-            <h2 id="add-first-h" className={H2}>
-              Add your first senior
-            </h2>
-            <p className="mt-2 mb-5 text-sm text-muted-foreground">
-              You are not linked to any seniors yet. Add a senior to start
-              protecting their calls.
-            </p>
-            <AddSeniorForm />
-          </section>
+          <GetStartedPanel
+            availableSeats={availableSeats}
+            priceCents={priceCents}
+            autoOpen={notice === "paid"}
+          />
         ) : (
           <div className="space-y-7">
+            <SummaryStrip
+              total={seniors.length}
+              protectedCount={protectedCount}
+              availableSeats={availableSeats}
+            />
             {detail ? (
               <SeniorDetailPanel caregiverUserId={caregiverUserId} detail={detail} />
             ) : (
@@ -378,14 +538,6 @@ const CaregiverDashboardPage = async (
                 </p>
               </section>
             )}
-            <details className={PANEL}>
-              <summary className="flex min-h-11 cursor-pointer items-center font-serif text-lg font-medium tracking-[-0.02em]">
-                Add another senior
-              </summary>
-              <div className="mt-4">
-                <AddSeniorForm />
-              </div>
-            </details>
           </div>
         )}
       </main>

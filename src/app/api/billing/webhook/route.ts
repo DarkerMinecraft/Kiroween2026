@@ -34,7 +34,8 @@ import Stripe from "stripe";
 
 import { prisma } from "@/lib/prisma";
 import { isForwardingActive } from "@/lib/screening";
-import { subscriptionStateFromStripe } from "@/lib/stripe";
+import { recordPaidCheckout } from "@/lib/billing-seats";
+import { retrievePaidCheckoutSession, subscriptionStateFromStripe } from "@/lib/stripe";
 import type { SubscriptionState } from "@/lib/constants";
 
 /** Stripe subscription lifecycle event types this handler reconciles. */
@@ -173,6 +174,22 @@ const reconcileSubscriptionEvent = async (event: Stripe.Event): Promise<Reconcil
 };
 
 /**
+ * Applies a verified `checkout.session.completed` event: re-reads the session
+ * from Stripe (the event payload carries an unexpanded subscription), and
+ * stores the paid seat. Idempotent with the success-page redirect, which calls
+ * the same recorder.
+ */
+const reconcileCheckoutEvent = async (event: Stripe.Event): Promise<ReconcileResult> => {
+  const session = event.data.object as Stripe.Checkout.Session;
+  const paid = await retrievePaidCheckoutSession(session.id);
+  const recorded = paid ? await recordPaidCheckout(paid) : null;
+  const matched = recorded?.ok === true && recorded.outcome !== "already_recorded";
+  await prisma.processedWebhookEvent.create({
+    data: { stripeEventId: event.id, eventType: event.type, matched },
+  });
+  return { matched };
+};
+/**
  * Records a verified event that is not a subscription lifecycle event.
  *
  * Such events alter no Subscription or forwarding state but are still written
@@ -227,9 +244,19 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ received: true, duplicate: true, matched: prior.matched });
   }
 
-  const result = SUBSCRIPTION_EVENT_TYPES.has(event.type)
-    ? await reconcileSubscriptionEvent(event)
-    : await recordUnmatchedEvent(event);
+  let result: ReconcileResult;
+  try {
+    if (event.type === "checkout.session.completed") {
+      result = await reconcileCheckoutEvent(event);
+    } else if (SUBSCRIPTION_EVENT_TYPES.has(event.type)) {
+      result = await reconcileSubscriptionEvent(event);
+    } else {
+      result = await recordUnmatchedEvent(event);
+    }
+  } catch {
+    // Nothing was recorded, so a 500 makes Stripe retry the event later.
+    return new Response("Processing failed", { status: 500 });
+  }
 
   // Every verified event is acknowledged with HTTP 200, including unmatched
   // ones (Req 14.6).

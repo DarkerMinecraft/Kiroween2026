@@ -1,52 +1,64 @@
 name: CI
-
-# Runs the full quality gate on every push and pull request to main â€” the
-# branch deployments are cut from â€” so the same checks that must pass before a
-# deploy are enforced in CI. The job status is surfaced as a badge in README.md.
+# Quality gate. Runs on pull requests and manual runs, and is called by
+# deploy.yml on every push to main so the deploy is gated by the same checks.
+# Lint, test and build run as parallel jobs.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  # Allow manual runs from the Actions tab.
   workflow_dispatch:
-
+  workflow_call:
 # Cancel superseded runs on the same ref to save CI minutes.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
+permissions:
+  contents: read
 jobs:
-  verify:
-    name: Lint, test & build
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Generate Prisma client
-        # The generated client (src/generated/prisma) is gitignored, so it must
-        # be regenerated before type-checking/building.
-        run: npx prisma generate
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Test
-        # The suite mocks Prisma and all external services, so it needs no real
-        # database or secrets.
-        run: npm test
-
+      - run: npm ci --no-audit --no-fund
+      # The generated client (src/generated/prisma) is gitignored, and lint
+      # needs its types.
+      - run: npx prisma generate
+      - run: npm run lint
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      # The suite mocks Prisma and all external services.
+      - run: npm test
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - name: Restore Next.js build cache
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
       - name: Build
         # `next build` evaluates modules that read env and construct the Prisma
         # client, so provide placeholder values. No real services are contacted.
@@ -65,4 +77,5 @@ jobs:
           SIGNALWIRE_SPACE_URL: example.signalwire.com
           TELEPHONY_WEBHOOK_SECRET: ci-telephony-secret
           CRON_SECRET: ci-cron-secret
+          NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
