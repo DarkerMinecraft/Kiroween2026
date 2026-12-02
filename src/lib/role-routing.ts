@@ -36,16 +36,41 @@ const DASHBOARD_PATH_BY_ROLE: Record<Role, string> = {
 };
 
 /**
- * Where an authenticated visitor with no resolvable role hint is sent. The
- * caregiver dashboard re-checks the session and role server-side, so this is a
- * safe landing spot that will itself redirect a Senior or Partner onward.
+ * Where a signed-in visitor with no resolvable role is sent. The `/post-auth`
+ * route resolves the actual role from the database, so no role is guessed.
  */
-export const DEFAULT_DASHBOARD_PATH = "/caregiver";
+export const POST_AUTH_FALLBACK_PATH = "/post-auth";
 
 /**
  * Maps a role string (e.g. from the hint cookie or `resolveRole`) to its
- * dashboard path, falling back to {@link DEFAULT_DASHBOARD_PATH} for an unknown,
- * missing, or not-yet-provisioned role.
+ * dashboard path. An unknown, missing, or not-yet-provisioned role resolves to
+ * {@link POST_AUTH_FALLBACK_PATH} instead of silently picking a dashboard.
  */
 export const dashboardPathForRole = (role: string | null | undefined): string =>
-  (role && DASHBOARD_PATH_BY_ROLE[role as Role]) || DEFAULT_DASHBOARD_PATH;
+  DASHBOARD_PATH_BY_ROLE[roleFromHint(role) as Role] ?? POST_AUTH_FALLBACK_PATH;
+
+const ROLE_VALUES: readonly string[] = Object.values(ROLES);
+
+/**
+ * Parses the advisory hint cookie value into a {@link Role}. Returns `null`
+ * for anything that is not exactly a valid role (missing, empty, forged, or
+ * inherited property names such as `constructor`). Callers must not fall back
+ * to a default dashboard for `null`.
+ */
+export const roleFromHint = (value: string | null | undefined): Role | null =>
+  typeof value === "string" && ROLE_VALUES.includes(value)
+    ? (value as Role)
+    : null;
+
+/**
+ * Returns the role whose dashboard owns `path` (the dashboard root or any
+ * sub-path), or `null` for every other path. `/caregiver-x` does not match.
+ */
+export const roleOfPath = (path: string): Role | null => {
+  const pathname = path.split(/[?#]/, 1)[0];
+  for (const role of Object.values(ROLES)) {
+    const base = DASHBOARD_PATH_BY_ROLE[role];
+    if (pathname === base || pathname.startsWith(`${base}/`)) return role;
+  }
+  return null;
+};

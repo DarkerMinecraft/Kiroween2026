@@ -22,6 +22,7 @@ import {
   type SubscriptionState,
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { isPlaceholderEmail } from "@/lib/placeholder-email";
 import { loadEscalationTarget } from "@/lib/escalation";
 import {
   deriveSubscriptionState,
@@ -39,6 +40,10 @@ import {
 } from "@/lib/dashboard/setup-checklist";
 import { deriveSeniorStatus } from "@/lib/dashboard/senior-status";
 import type { SeniorStatus } from "@/lib/constants";
+
+/** What to show for a Senior: the username when the email is a placeholder. */
+const contactFor = (email: string, username: string | null | undefined): string =>
+  isPlaceholderEmail(email) && username ? username : email;
 
 /** Default Family_Plan monthly price in cents. */
 export const DEFAULT_FAMILY_PRICE_CENTS = 1499;
@@ -69,8 +74,8 @@ export interface LinkedSenior {
   readonly id: string;
   /** The Senior's display name, or `null` when the account has none. */
   readonly name: string | null;
-  /** The Senior's account email. */
-  readonly email: string;
+  /** The Senior's email, or the username when the email is a placeholder. */
+  readonly contact: string;
 }
 
 /** A Call_Record row rendered in the selected Senior's call history (Req 9.3). */
@@ -225,7 +230,7 @@ export const loadLinkedSeniors = async (
       senior: {
         select: {
           id: true,
-          user: { select: { name: true, email: true } },
+          user: { select: { name: true, email: true, username: true } },
         },
       },
     },
@@ -234,7 +239,7 @@ export const loadLinkedSeniors = async (
   return links.map((link) => ({
     id: link.senior.id,
     name: link.senior.user.name ?? null,
-    email: link.senior.user.email,
+    contact: contactFor(link.senior.user.email, link.senior.user.username),
   }));
 };
 
@@ -285,7 +290,7 @@ export const loadSeniorDetail = async (
     where: { id: seniorId },
     select: {
       id: true,
-      user: { select: { name: true, email: true } },
+      user: { select: { name: true, email: true, username: true } },
       personalNumber: true,
       protectionNumber: {
         select: { provisioningState: true, e164Number: true, personalNumber: true },
@@ -378,7 +383,7 @@ export const loadSeniorDetail = async (
     senior: {
       id: senior.id,
       name: senior.user.name ?? null,
-      email: senior.user.email,
+      contact: contactFor(senior.user.email, senior.user.username),
     },
     maskedPersonalNumber: personalNumber ? maskPhoneNumber(personalNumber) : null,
     forwardingActive,

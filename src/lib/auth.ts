@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
+import { username } from "better-auth/plugins";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -26,7 +27,15 @@ export const auth = betterAuth({
   // `registerCaregiver` action. Without it, that cookie-setting step produces a
   // response the Server Action runtime can't interpret, surfacing on the client
   // as "An unexpected response was received from the server."
-  plugins: [nextCookies()],
+  plugins: [
+    username({
+      minUsernameLength: 3,
+      maxUsernameLength: 30,
+      displayUsername: false,
+      usernameValidator: (value) => /^[a-z0-9_.]+$/.test(value),
+    }),
+    nextCookies(),
+  ],
   // Add social providers here, for example:
   // socialProviders: {
   //   github: {

@@ -1,13 +1,12 @@
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
 import { loadSeniorHome, type SeniorHomeData } from "@/lib/dashboard/senior-home";
 import {
   cardContrastClass,
   contrastClass,
   textSizeClass,
 } from "@/lib/dashboard/senior-theme";
-import { FORWARDING_STATES } from "@/lib/constants";
+import { FORWARDING_STATES, ROLES } from "@/lib/constants";
+import { requireRole } from "@/lib/require-role";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -204,13 +203,9 @@ const KnownContactsCard = ({
 export const instant = false;
 
 const SeniorDashboardPage = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const { userId } = await requireRole(ROLES.senior);
 
-  if (!session) {
-    redirect("/");
-  }
-
-  const data = await loadSeniorHome(session.user.id);
+  const data = await loadSeniorHome(userId);
   const { preferences, protection } = data;
   const contrast = preferences.contrastMode;
 
@@ -223,10 +218,11 @@ const SeniorDashboardPage = async () => {
       )}
     >
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 p-4 sm:p-6">
-        <header>
+        <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-heading text-[1.5em] font-semibold break-words">
             {preferences.displayName ? `Hello, ${preferences.displayName}` : "Hello"}
           </h1>
+          <SignOutButton />
         </header>
 
         {protection.escalationTarget && <CallCaregiverButton />}

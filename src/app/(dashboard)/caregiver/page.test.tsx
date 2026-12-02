@@ -9,7 +9,7 @@ import { CHECKLIST_STEP_KEYS } from "@/lib/dashboard/setup-checklist";
 // with the session, loaders and client children mocked. All data is fake.
 
 const getSession = vi.fn();
-const ensureCaregiverRole = vi.fn();
+const resolveRole = vi.fn();
 const loadLinkedSeniors = vi.fn();
 const loadLinkedSeniorStatuses = vi.fn();
 const loadSeniorDetail = vi.fn();
@@ -24,7 +24,7 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: (...args: unknown[]) => getSession(...args) } },
 }));
 vi.mock("@/lib/authz", () => ({
-  ensureCaregiverRole: (...args: unknown[]) => ensureCaregiverRole(...args),
+  resolveRole: (...args: unknown[]) => resolveRole(...args),
 }));
 vi.mock("@/lib/dashboard/caregiver", () => ({
   loadLinkedSeniors: (...args: unknown[]) => loadLinkedSeniors(...args),
@@ -61,7 +61,7 @@ vi.mock("./_components/status-badge", () => ({
 
 import CaregiverDashboardPage from "./page";
 
-const senior = { id: "s1", name: "Fake Senior", email: "senior@example.test" };
+const senior = { id: "s1", name: "Fake Senior", contact: "senior@example.test" };
 
 const makeDetail = (overrides: Partial<SeniorDetail> = {}): SeniorDetail => ({
   senior,
@@ -95,7 +95,7 @@ const render = async (
 ): Promise<string> => {
   const { seniors = [], detail = null } = opts;
   getSession.mockResolvedValue({ user: { id: "user-1" } });
-  ensureCaregiverRole.mockResolvedValue(ROLES.caregiver);
+  resolveRole.mockResolvedValue(ROLES.caregiver);
   loadLinkedSeniors.mockResolvedValue(seniors);
   loadLinkedSeniorStatuses.mockResolvedValue({ s1: SENIOR_STATUSES.setupIncomplete });
   loadSeniorDetail.mockResolvedValue(detail);
@@ -107,13 +107,23 @@ const render = async (
 
 beforeEach(() => {
   getSession.mockReset();
-  ensureCaregiverRole.mockReset();
+  resolveRole.mockReset();
   loadLinkedSeniors.mockReset();
   loadLinkedSeniorStatuses.mockReset();
   loadSeniorDetail.mockReset();
 });
 
 describe("Caregiver_Dashboard page", () => {
+  it("redirects a signed-in non-Caregiver to the resolver", async () => {
+    getSession.mockResolvedValue({ user: { id: "user-1" } });
+    resolveRole.mockResolvedValue(ROLES.senior);
+    const props = { searchParams: Promise.resolve({}) } as unknown as Parameters<
+      typeof CaregiverDashboardPage
+    >[0];
+    await expect(CaregiverDashboardPage(props)).rejects.toThrow("redirect:/post-auth");
+    expect(loadLinkedSeniors).not.toHaveBeenCalled();
+  });
+
   it("shows the Add senior form and no old empty-state text when there are no seniors", async () => {
     const html = await render();
     expect(html).toContain('data-testid="add-senior-form"');
@@ -155,6 +165,6 @@ describe("Caregiver_Dashboard page", () => {
     const props = { searchParams: Promise.resolve({}) } as unknown as Parameters<
       typeof CaregiverDashboardPage
     >[0];
-    await expect(CaregiverDashboardPage(props)).rejects.toThrow("redirect:/");
+    await expect(CaregiverDashboardPage(props)).rejects.toThrow("redirect:/login?session=expired");
   });
 });

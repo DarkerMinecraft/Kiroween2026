@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CONTRAST_MODES, FORWARDING_STATES, TEXT_SIZES } from "@/lib/constants";
+import { CONTRAST_MODES, FORWARDING_STATES, ROLES, TEXT_SIZES } from "@/lib/constants";
 import type { SeniorHomeData } from "@/lib/dashboard/senior-home";
 
 // Renders the async server component to static markup in the Node environment
@@ -9,6 +9,7 @@ import type { SeniorHomeData } from "@/lib/dashboard/senior-home";
 
 const getSession = vi.fn();
 const loadSeniorHome = vi.fn();
+const resolveRole = vi.fn();
 
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
@@ -18,6 +19,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession: (...args: unknown[]) => getSession(...args) } },
+}));
+vi.mock("@/lib/authz", () => ({
+  resolveRole: (...args: unknown[]) => resolveRole(...args),
 }));
 vi.mock("@/lib/dashboard/senior-home", () => ({
   loadSeniorHome: (...args: unknown[]) => loadSeniorHome(...args),
@@ -65,6 +69,7 @@ const baseData = (overrides: Partial<SeniorHomeData["preferences"]> = {}): Senio
 
 const render = async (data: SeniorHomeData): Promise<string> => {
   getSession.mockResolvedValue({ user: { id: "user-1" } });
+  resolveRole.mockResolvedValue(ROLES.senior);
   loadSeniorHome.mockResolvedValue(data);
   return renderToStaticMarkup((await SeniorDashboardPage()) as ReactElement);
 };
@@ -72,6 +77,7 @@ const render = async (data: SeniorHomeData): Promise<string> => {
 beforeEach(() => {
   getSession.mockReset();
   loadSeniorHome.mockReset();
+  resolveRole.mockReset();
 });
 
 describe("Senior_Dashboard page", () => {
@@ -123,7 +129,14 @@ describe("Senior_Dashboard page", () => {
 
   it("redirects to sign-in without a session", async () => {
     getSession.mockResolvedValue(null);
-    await expect(SeniorDashboardPage()).rejects.toThrow("redirect:/");
+    await expect(SeniorDashboardPage()).rejects.toThrow("redirect:/login?session=expired");
+    expect(loadSeniorHome).not.toHaveBeenCalled();
+  });
+
+  it("redirects a signed-in non-Senior to the resolver", async () => {
+    getSession.mockResolvedValue({ user: { id: "user-1" } });
+    resolveRole.mockResolvedValue(ROLES.caregiver);
+    await expect(SeniorDashboardPage()).rejects.toThrow("redirect:/post-auth");
     expect(loadSeniorHome).not.toHaveBeenCalled();
   });
 });

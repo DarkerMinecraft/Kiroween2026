@@ -81,8 +81,8 @@ describe("loadLinkedSeniors", () => {
     const result = await loadLinkedSeniors(CAREGIVER_USER_ID);
 
     expect(result).toEqual([
-      { id: SENIOR_ID, name: "Mabel", email: "mabel@example.com" },
-      { id: "senior-2", name: null, email: "ezra@example.com" },
+      { id: SENIOR_ID, name: "Mabel", contact: "mabel@example.com" },
+      { id: "senior-2", name: null, contact: "ezra@example.com" },
     ]);
     // Links are scoped to this Caregiver's profile and the active flag.
     expect(careLink.findMany).toHaveBeenCalledWith(
@@ -90,6 +90,26 @@ describe("loadLinkedSeniors", () => {
         where: { caregiverId: CAREGIVER_PROFILE_ID, active: true },
       }),
     );
+  });
+
+  it("shows the username, never the placeholder email, for a username-only Senior", async () => {
+    caregiverProfile.findUnique.mockResolvedValue({ id: CAREGIVER_PROFILE_ID });
+    careLink.findMany.mockResolvedValue([
+      {
+        senior: {
+          id: SENIOR_ID,
+          user: {
+            name: "Margaret",
+            email: "margaret_h@senior.mabel.invalid",
+            username: "margaret_h",
+          },
+        },
+      },
+    ]);
+    const result = await loadLinkedSeniors(CAREGIVER_USER_ID);
+    expect(result).toEqual([
+      { id: SENIOR_ID, name: "Margaret", contact: "margaret_h" },
+    ]);
   });
 
   it("returns an empty array when the account has no CaregiverProfile (empty state, Req 9.2)", async () => {
@@ -224,7 +244,7 @@ describe("loadSeniorDetail", () => {
     expect(detail.senior).toEqual({
       id: SENIOR_ID,
       name: "Mabel",
-      email: "mabel@example.com",
+      contact: "mabel@example.com",
     });
     // The Senior read is scoped to the requested id only.
     expect(seniorProfile.findUnique).toHaveBeenCalledWith(

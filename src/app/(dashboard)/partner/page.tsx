@@ -1,6 +1,4 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
 import {
   loadPartnerDashboard,
   type PartnerBillingSummary,
@@ -13,7 +11,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { type SubscriptionState } from "@/lib/constants";
+import { ROLES, type SubscriptionState } from "@/lib/constants";
+import { requireRole } from "@/lib/require-role";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
 
 /**
  * Human-readable labels for each per-member Subscription state. Keyed by the
@@ -129,38 +129,26 @@ const MembersCard = ({
 export const instant = false;
 
 const PartnerDashboardPage = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const { userId } = await requireRole(ROLES.partner);
 
-  if (!session) {
-    redirect("/");
-  }
+  const result = await loadPartnerDashboard(userId);
 
-  const result = await loadPartnerDashboard(session.user.id);
-
-  if (!result.ok) {
-    return (
-      <main className="mx-auto w-full max-w-3xl flex-1 p-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Partner access required</CardTitle>
-            <CardDescription>
-              This page is only available to partner accounts.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      </main>
-    );
-  }
+  // The guard already confirmed the Partner role; send an unexpected failure
+  // through the resolver rather than rendering an access card.
+  if (!result.ok) redirect("/post-auth");
 
   const { billing, members } = result.data;
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 space-y-6 p-6">
-      <div className="space-y-1">
-        <h1 className="font-heading text-lg font-medium">Partner dashboard</h1>
-        <p className="text-muted-foreground">
-          Billing and members for your organization.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="font-heading text-lg font-medium">Partner dashboard</h1>
+          <p className="text-muted-foreground">
+            Billing and members for your organization.
+          </p>
+        </div>
+        <SignOutButton />
       </div>
       <BillingSummaryCard billing={billing} />
       <MembersCard members={members} />

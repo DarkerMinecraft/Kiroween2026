@@ -63,7 +63,6 @@ vi.mock("next/headers", () => ({
 }));
 
 // Imported after the mocks are registered so the module picks up the mocks.
-import { DEFAULT_DASHBOARD_PATH } from "@/lib/role-routing";
 import {
   createSeniorProfile,
   registerCaregiver,
@@ -472,8 +471,7 @@ describe("Property 2d: orphan account rollback on profile-write failure is prese
 //
 // `resolvePostAuthPath` resolves the role server-side from the single profile
 // row the account owns and returns the matching dashboard path: `/caregiver`,
-// `/senior`, `/partner`, or `/` when no role profile exists. It also returns
-// `/` when there is no session.
+// `/senior`, `/partner`, or `/login` when no role profile exists or there is no session.
 // ---------------------------------------------------------------------------
 
 describe("Property 2e: resolvePostAuthPath role resolution is preserved (Req 3.5)", () => {
@@ -512,7 +510,7 @@ describe("Property 2e: resolvePostAuthPath role resolution is preserved (Req 3.5
               ? "/senior"
               : role === "partner"
                 ? "/partner"
-                : DEFAULT_DASHBOARD_PATH;
+                : "/login";
 
         expect(await resolvePostAuthPath()).toBe(expected);
       }),
@@ -524,7 +522,7 @@ describe("Property 2e: resolvePostAuthPath role resolution is preserved (Req 3.5
     vi.clearAllMocks();
     authMock.api.getSession.mockResolvedValue(null);
 
-    expect(await resolvePostAuthPath()).toBe(DEFAULT_DASHBOARD_PATH);
+    expect(await resolvePostAuthPath()).toBe("/login");
     expect(prismaMock.caregiverProfile.findUnique).not.toHaveBeenCalled();
   });
 });

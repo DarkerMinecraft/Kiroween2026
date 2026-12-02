@@ -21,6 +21,7 @@ export const AddSeniorForm = () => {
   const { run, isPending, failure } = useDashboardAction();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [personalNumber, setPersonalNumber] = useState("");
 
@@ -30,10 +31,17 @@ export const AddSeniorForm = () => {
     // Clear the password up front; it is never kept after an attempt.
     setPassword("");
     run(
-      () => addSenior({ name, email, password: submittedPassword, personalNumber }),
+      () => addSenior({
+          name,
+          email: email.trim() || undefined,
+          username: username.trim() || undefined,
+          password: submittedPassword,
+          personalNumber,
+        }),
       (result) => {
         setName("");
         setEmail("");
+        setUsername("");
         setPersonalNumber("");
         if (result.seniorId) router.push(`/caregiver?senior=${result.seniorId}`);
       },
@@ -63,10 +71,24 @@ export const AddSeniorForm = () => {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="off"
-          required
         />
         <ActionError failure={failure} field="email" />
       </div>
+      <div className="space-y-2">
+        <Label htmlFor="add-senior-username">Username</Label>
+        <Input
+          id="add-senior-username"
+          className={INPUT}
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          autoComplete="off"
+          autoCapitalize="none"
+        />
+        <ActionError failure={failure} field="username" />
+      </div>
+      <p className="text-sm text-muted-foreground sm:col-span-2">
+        Enter an email, a username, or both. A username lets your senior sign in without an email.
+      </p>
       <div className="space-y-2">
         <Label htmlFor="add-senior-password">Password</Label>
         <Input
@@ -97,7 +119,7 @@ export const AddSeniorForm = () => {
       <div className="space-y-2 sm:col-span-2">
         <ActionError
           failure={failure}
-          exclude={["name", "email", "password", "personalNumber"]}
+          exclude={["name", "email", "username", "password", "personalNumber"]}
         />
         <Button
           type="submit"

@@ -25,13 +25,15 @@ import { z } from "zod";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { resolveRole } from "@/lib/authz";
 import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
+import { dashboardPathForRole } from "@/lib/role-routing";
+import { isPlaceholderEmail, placeholderEmailFor } from "@/lib/placeholder-email";
+import { normalizeUsername, usernameProblem } from "@/lib/username";
 import {
-  DEFAULT_DASHBOARD_PATH,
-  ROLE_HINT_COOKIE,
-  dashboardPathForRole,
-} from "@/lib/role-routing";
+  clearRoleHint,
+  getActualRole,
+  writeRoleHint,
+} from "@/lib/session-role";
 
 /** Maximum length of an email address per RFC 5321/5322. */
 const MAX_EMAIL_LENGTH = 254;
@@ -82,9 +84,20 @@ export interface RegisterCaregiverInput {
   readonly contactNumber?: string;
 }
 
+/** Roles that may register through the public sign-up form. */
+const registrableRoleSchema = z.enum(["caregiver", "partner"]);
+
+/** Input to role-aware public registration. `role` is re-validated server-side. */
+export interface RegisterAccountInput extends RegisterCaregiverInput {
+  readonly role: string;
+}
+
 /** Input to Caregiver-initiated Senior account creation. */
 export interface CreateSeniorProfileInput {
-  readonly email: string;
+  /** Optional when `username` is given; a placeholder email is used instead. */
+  readonly email?: string;
+  /** Optional when `email` is given. Lowercased, 3 to 30 chars, `[a-z0-9_.]`. */
+  readonly username?: string;
   readonly password: string;
   readonly name: string;
   /** Already-normalized E.164 Personal_Number stored on the SeniorProfile. */
@@ -245,6 +258,24 @@ const emailAlreadyRegistered = async (
   }
 };
 
+/** Case-insensitive username lookup (usernames are stored lowercased). */
+const usernameAlreadyTaken = async (
+  normalizedUsername: string,
+): Promise<
+  | { ok: true; exists: boolean }
+  | { ok: false; field: string; message: string }
+> => {
+  try {
+    const existing = await prisma.user.findUnique({
+      where: { username: normalizedUsername },
+      select: { id: true },
+    });
+    return { ok: true, exists: existing !== null };
+  } catch {
+    return { ok: false, field: "form", message: GENERIC_FAILURE_MESSAGE };
+  }
+};
+
 /**
  * Creates the Better Auth account for a validated, non-duplicate registration.
  * Returns the new user id, or a typed failure when account creation fails.
@@ -260,10 +291,14 @@ const createAccount = async (
   name: string,
   email: string,
   password: string,
+  username?: string,
 ): Promise<{ ok: true; userId: string } | { ok: false; message: string }> => {
   try {
     const result = await auth.api.signUpEmail({
-      body: { name, email, password },
+      body:
+        username === undefined
+          ? { name, email, password }
+          : { name, email, password, username },
     });
     return { ok: true, userId: result.user.id };
   } catch (error) {
@@ -295,18 +330,33 @@ const createAccount = async (
  * succeeds but the profile write fails, the orphaned account is removed so no
  * account is left without its role row (no partial writes).
  */
-export const registerCaregiver = async (
-  input: RegisterCaregiverInput,
+export const registerAccount = async (
+  input: RegisterAccountInput,
 ): Promise<ActionResult> => {
+  // The role is checked on the server before anything else, so a `senior` or
+  // unknown role can never create a row (Property 2).
+  const parsedRole = registrableRoleSchema.safeParse(input.role);
+  if (!parsedRole.success)
+    return { ok: false, field: "role", message: "Choose Caregiver or Partner" };
+  const role = parsedRole.data;
+
   const validated = validateInput(input);
   if (!validated.ok)
     return { ok: false, field: validated.field, message: validated.message };
   const { name, email, password } = validated.value;
 
+  // The placeholder domain is reserved for username-only Seniors.
+  if (isPlaceholderEmail(email))
+    return {
+      ok: false,
+      field: "email",
+      message: "Email is not a valid address",
+    };
+
   // Normalize the contact number before any write so an invalid one creates no
   // account (Req 6.12).
   let contactE164: string | undefined;
-  if (input.contactNumber !== undefined) {
+  if (role === "caregiver" && input.contactNumber !== undefined) {
     const normalized = normalizeToE164(input.contactNumber, defaultRegion());
     if (!normalized.ok)
       return {
@@ -332,19 +382,23 @@ export const registerCaregiver = async (
     return { ok: false, field: "email", message: account.message };
 
   try {
-    // The nested create makes the profile and its primary number one atomic
-    // write; a failure rolls back both and the orphan account is removed.
-    await prisma.caregiverProfile.create({
-      data:
-        contactE164 === undefined
-          ? { userId: account.userId }
-          : {
-              userId: account.userId,
-              contactNumbers: {
-                create: { e164Number: contactE164, isPrimary: true },
+    if (role === "partner") {
+      await prisma.partnerProfile.create({ data: { userId: account.userId } });
+    } else {
+      // The nested create makes the profile and its primary number one atomic
+      // write; a failure rolls back both and the orphan account is removed.
+      await prisma.caregiverProfile.create({
+        data:
+          contactE164 === undefined
+            ? { userId: account.userId }
+            : {
+                userId: account.userId,
+                contactNumbers: {
+                  create: { e164Number: contactE164, isPrimary: true },
+                },
               },
-            },
-    });
+      });
+    }
   } catch {
     // Roll back the orphaned account so no User is left without a role row,
     // then report a typed failure instead of re-throwing — a profile-write
@@ -356,6 +410,11 @@ export const registerCaregiver = async (
 
   return { ok: true };
 };
+
+/** Public Caregiver registration; a thin wrapper over {@link registerAccount}. */
+export const registerCaregiver = async (
+  input: RegisterCaregiverInput,
+): Promise<ActionResult> => registerAccount({ ...input, role: "caregiver" });
 
 /**
  * Creates a Senior account during Caregiver-initiated setup: the same
@@ -371,22 +430,63 @@ export const registerCaregiver = async (
 export const createSeniorProfile = async (
   input: CreateSeniorProfileInput,
 ): Promise<SeniorProfileResult> => {
-  const validated = validateInput(input);
+  const typedEmail = input.email?.trim() ?? "";
+  const username =
+    input.username === undefined || input.username.trim() === ""
+      ? undefined
+      : normalizeUsername(input.username);
+
+  if (username !== undefined) {
+    const problem = usernameProblem(username);
+    if (problem) return { ok: false, field: "username", message: problem };
+  }
+  // A typed address may not claim the reserved placeholder namespace.
+  if (typedEmail !== "" && isPlaceholderEmail(typedEmail))
+    return {
+      ok: false,
+      field: "email",
+      message: "Email is not a valid address",
+    };
+
+  const validated = validateInput({
+    name: input.name,
+    password: input.password,
+    email:
+      typedEmail !== ""
+        ? typedEmail
+        : username !== undefined
+          ? placeholderEmailFor(username)
+          : "",
+  });
   if (!validated.ok)
     return { ok: false, field: validated.field, message: validated.message };
   const { name, email, password } = validated.value;
 
-  const duplicate = await emailAlreadyRegistered(email);
-  if (!duplicate.ok)
-    return { ok: false, field: duplicate.field, message: duplicate.message };
-  if (duplicate.exists)
-    return {
-      ok: false,
-      field: "email",
-      message: "This email is already registered",
-    };
+  if (typedEmail !== "") {
+    const duplicate = await emailAlreadyRegistered(email);
+    if (!duplicate.ok)
+      return { ok: false, field: duplicate.field, message: duplicate.message };
+    if (duplicate.exists)
+      return {
+        ok: false,
+        field: "email",
+        message: "This email is already registered",
+      };
+  }
 
-  const account = await createAccount(name, email, password);
+  if (username !== undefined) {
+    const taken = await usernameAlreadyTaken(username);
+    if (!taken.ok)
+      return { ok: false, field: taken.field, message: taken.message };
+    if (taken.exists)
+      return {
+        ok: false,
+        field: "username",
+        message: "This username is already taken",
+      };
+  }
+
+  const account = await createAccount(name, email, password, username);
   if (!account.ok)
     return { ok: false, field: "email", message: account.message };
 
@@ -465,27 +565,19 @@ export const createSeniorProfile = async (
  */
 export const resolvePostAuthPath = async (): Promise<string> => {
   const cookieStore = await cookies();
-  const session = await auth.api.getSession({ headers: await headers() });
+  const state = await getActualRole();
 
-  if (!session) {
-    cookieStore.delete(ROLE_HINT_COOKIE);
-    return DEFAULT_DASHBOARD_PATH;
+  if (state.status !== "ok") {
+    clearRoleHint(cookieStore);
+    return "/login";
   }
 
-  const role = await resolveRole(session.user.id);
-  if (!role) {
-    cookieStore.delete(ROLE_HINT_COOKIE);
-    return DEFAULT_DASHBOARD_PATH;
-  }
+  writeRoleHint(cookieStore, state.role);
+  return dashboardPathForRole(state.role);
+};
 
-  // Non-sensitive routing hint; not HttpOnly so it stays cheap to read, and
-  // never used for authorization (dashboards re-check server-side).
-  cookieStore.set(ROLE_HINT_COOKIE, role, {
-    path: "/",
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 60 * 60 * 24 * 7,
-  });
-
-  return dashboardPathForRole(role);
+/** Ends the session and clears the advisory role hint. */
+export const signOutAction = async (): Promise<void> => {
+  await auth.api.signOut({ headers: await headers() });
+  clearRoleHint(await cookies());
 };

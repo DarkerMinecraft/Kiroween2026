@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Caregiver_Dashboard page (RSC) — `/caregiver` (Req 9).
  *
  * A React Server Component that resolves the Better Auth session, loads the
@@ -20,17 +20,15 @@
  * an arrow-function const and default-exported.
  */
 
-import { headers } from "next/headers";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { BlockedNumbersManager } from "@/components/dashboard/blocked-numbers-manager";
 import { CallRecordRow } from "@/components/dashboard/call-record-row";
 import { KnownContactsManager } from "@/components/dashboard/known-contacts-manager";
 import { ProtectionStatus } from "@/components/dashboard/protection-status";
 import { MabelMark } from "@/components/landing/site-nav";
-import { auth } from "@/lib/auth";
-import { ensureCaregiverRole } from "@/lib/authz";
 import { ROLES, type SubscriptionState } from "@/lib/constants";
+import { requireRole } from "@/lib/require-role";
+import { SignOutButton } from "@/components/dashboard/sign-out-button";
 import {
   loadLinkedSeniors,
   loadLinkedSeniorStatuses,
@@ -86,13 +84,13 @@ const SeniorDetailPanel = ({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="font-serif text-3xl font-medium tracking-[-0.02em] min-[900px]:text-4xl">
-          {detail.senior.name ?? detail.senior.email}
+          {detail.senior.name ?? detail.senior.contact}
         </h2>
         <StatusBadge status={detail.status} />
       </div>
       {detail.senior.name ? (
         <p className="font-mono text-xs tracking-[0.08em] text-muted-foreground">
-          {detail.senior.email}
+          {detail.senior.contact}
         </p>
       ) : null}
       <ProtectionStatus
@@ -272,16 +270,7 @@ export const instant = false;
 const CaregiverDashboardPage = async (
   props: PageProps<"/caregiver">,
 ) => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/");
-
-  // Role gate: only Caregivers may view the Caregiver_Dashboard (Req 1.6).
-  // A role-less account (e.g. signed up before profiles were created at
-  // sign-up) is backfilled as a Caregiver; Senior/Partner accounts are not.
-  const role = await ensureCaregiverRole(session.user.id);
-  if (role !== ROLES.caregiver) redirect("/");
-
-  const caregiverUserId = session.user.id;
+  const { userId: caregiverUserId } = await requireRole(ROLES.caregiver);
   const [seniors, statuses] = await Promise.all([
     loadLinkedSeniors(caregiverUserId),
     loadLinkedSeniorStatuses(caregiverUserId),
@@ -333,10 +322,10 @@ const CaregiverDashboardPage = async (
                         }`}
                       />
                       <span className="min-w-0 space-y-1">
-                        <span className="block truncate">{senior.name ?? senior.email}</span>
+                        <span className="block truncate">{senior.name ?? senior.contact}</span>
                         {senior.name ? (
                           <span className="block truncate text-xs text-white/60">
-                            {senior.email}
+                            {senior.contact}
                           </span>
                         ) : null}
                         {status ? <StatusBadge status={status} /> : null}
@@ -351,16 +340,19 @@ const CaregiverDashboardPage = async (
       </aside>
 
       <main className="min-w-0 flex-1 px-4 py-6 min-[900px]:px-11 min-[900px]:py-9">
-        <header className="mb-7">
-          <p className="font-mono text-xs tracking-[0.1em] text-muted-foreground uppercase">
-            Mabel
-          </p>
-          <h1 className="mt-2 font-serif text-3xl font-medium tracking-[-0.02em]">
-            Caregiver dashboard
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Manage call protection for the seniors you care for.
-          </p>
+        <header className="mb-7 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="font-mono text-xs tracking-[0.1em] text-muted-foreground uppercase">
+              Mabel
+            </p>
+            <h1 className="mt-2 font-serif text-3xl font-medium tracking-[-0.02em]">
+              Caregiver dashboard
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage call protection for the seniors you care for.
+            </p>
+          </div>
+          <SignOutButton />
         </header>
 
         {seniors.length === 0 ? (

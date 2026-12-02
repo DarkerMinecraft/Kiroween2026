@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { signIn } from "@/lib/auth-client";
-import { registerCaregiver, resolvePostAuthPath } from "@/app/actions/auth";
+import { classifyIdentifier } from "@/lib/sign-in-identifier";
+import { registerAccount, resolvePostAuthPath } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { MabelMark } from "@/components/landing/site-nav";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,14 @@ import { Label } from "@/components/ui/label";
 const redirectToDashboard = (path: string): void => {
   window.location.assign(path);
 };
+
+type AccountRole = "caregiver" | "partner";
+
+const ROLE_OPTIONS: ReadonlyArray<{ value: AccountRole; label: string }> = [
+  { value: "caregiver", label: "Caregiver" },
+  { value: "partner", label: "Partner" },
+];
+
 /** The sign-in / sign-up form, split out so it can read search params inside Suspense. */
 const LoginForm = () => {
   const searchParams = useSearchParams();
@@ -53,11 +62,16 @@ const LoginForm = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [contactNumber, setContactNumber] = useState("");
+  const [role, setRole] = useState<AccountRole>("caregiver");
   const [loading, setLoading] = useState(false);
 
   const handleSignIn = async () => {
     setLoading(true);
-    const { error } = await signIn.email({ email, password });
+    const identifier = classifyIdentifier(email);
+    const { error } =
+      identifier.kind === "email"
+        ? await signIn.email({ email: identifier.value, password })
+        : await signIn.username({ username: identifier.value.toLowerCase(), password });
     if (error) {
       setLoading(false);
       toast.error(error.message ?? "Sign in failed");
@@ -74,15 +88,16 @@ const LoginForm = () => {
     setLoading(true);
 
     // Register through the server action rather than the raw Better Auth
-    // client: `registerCaregiver` creates the account AND exactly one
-    // CaregiverProfile in one step. Without that profile `resolveRole` returns
-    // null and the Caregiver_Dashboard redirects back to `/`, so a client-only
-    // `signUp.email` would leave the new account unable to reach any dashboard.
-    const result = await registerCaregiver({
+    // client: `registerAccount` creates the account AND exactly one role
+    // profile (Caregiver or Partner) in one step. Without that profile the
+    // account has no role, so a client-only `signUp.email` would leave it
+    // unable to reach any dashboard.
+    const result = await registerAccount({
+      role,
       name,
       email,
       password,
-      contactNumber,
+      contactNumber: role === "caregiver" ? contactNumber : undefined,
     });
     if (!result.ok) {
       setLoading(false);
@@ -129,6 +144,33 @@ const LoginForm = () => {
 
       <div className="mt-8 space-y-4 rounded-2xl border border-line bg-card p-5">
         {isSignUp && (
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">I am a</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {ROLE_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-4 text-sm font-medium focus-within:ring-2 focus-within:ring-ring ${
+                    role === option.value
+                      ? "border-navy bg-navy text-white"
+                      : "border-line bg-card text-ink"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="role"
+                    value={option.value}
+                    checked={role === option.value}
+                    onChange={() => setRole(option.value)}
+                    className="sr-only"
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {isSignUp && (
           <div className="space-y-2">
             <Label htmlFor="name">Name</Label>
             <Input
@@ -141,14 +183,16 @@ const LoginForm = () => {
           </div>
         )}
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{isSignUp ? "Email" : "Email or username"}</Label>
           <Input
             id="email"
-            type="email"
+            type={isSignUp ? "email" : "text"}
+            autoComplete={isSignUp ? "email" : "username"}
+            autoCapitalize="none"
             className={inputClass}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="ada@example.com"
+            placeholder={isSignUp ? "ada@example.com" : "ada@example.com or margaret_h"}
           />
         </div>
         <div className="space-y-2">
@@ -162,7 +206,7 @@ const LoginForm = () => {
             placeholder="••••••••"
           />
         </div>
-        {isSignUp && (
+        {isSignUp && role === "caregiver" && (
           <div className="space-y-2">
             <Label htmlFor="contactNumber">Your phone number</Label>
             <Input

@@ -80,27 +80,6 @@ export const resolveRole = async (userId: string): Promise<Role | null> => {
 };
 
 /**
- * Resolves the role for an account, backfilling a CaregiverProfile when the
- * account has no role row at all (e.g. it signed up through the raw Better
- * Auth endpoint). Accounts that already own a Caregiver, Senior or Partner
- * profile are returned unchanged and never receive a Caregiver profile.
- * Idempotent: the write is an upsert keyed on the unique `userId`.
- */
-export const ensureCaregiverRole = async (
-  userId: string,
-): Promise<Role> => {
-  const existing = await resolveRole(userId);
-  if (existing) return existing;
-
-  await prisma.caregiverProfile.upsert({
-    where: { userId },
-    update: {},
-    create: { userId },
-  });
-  return ROLES.caregiver;
-};
-
-/**
  * Asserts that the Caregiver account identified by `caregiverUserId` holds an
  * ACTIVE Care_Link to the Senior identified by `seniorId` (a SeniorProfile id).
  *

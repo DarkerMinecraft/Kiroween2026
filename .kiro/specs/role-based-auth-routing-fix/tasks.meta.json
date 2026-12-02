@@ -1,0 +1,222 @@
+{
+  "pbtResults": {
+    "1. Write bug condition exploration test": {
+      "status": "passed",
+      "failingExample": "Signed-in request to \"/\" with no hint redirects to /caregiver (expected /post-auth); forged hint \"0\" on \"/\" redirects to /caregiver; hint \"senior\" requesting /caregiver passes through (null redirect); dashboardPathForRole(\"a\") returns /caregiver; src/proxy.ts missing; roleFromHint/roleOfPath/classifyIdentifier missing; createSeniorProfile without email returns {ok:false, field:\"email\"}; /caregiver render for a role-less account calls caregiverProfile.upsert; Senior on /caregiver redirects to \"/\"",
+      "lastRunTimestamp": 1796182291169
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182207755
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182212483
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182299504
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182207942
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182301625
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182336331
+      }
+    ],
+    "3.1 Add role helpers and the server-side actual-role resolver": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208055
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182338352
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182383156
+      }
+    ],
+    "3.2 Move the proxy to `src/proxy.ts` and add cross-role protection": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208157
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182385116
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182424990
+      }
+    ],
+    "3.3 Add the `/post-auth` resolver route and `requireRole` guard": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208304
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182427193
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182628060
+      }
+    ],
+    "3.4 Remove read-time role creation": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208458
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182633948
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182682212
+      }
+    ],
+    "3.5 Add role-aware sign-up, sign-out and the sign-up form": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208591
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182684400
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182860789
+      }
+    ],
+    "3.6 Add username sign-in (plugin, schema, migration)": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208745
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182863400
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183000471
+      }
+    ],
+    "3.7 Allow Seniors created with only a username": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182208930
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183002350
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183263165
+      }
+    ],
+    "3.8 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182209118
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183265253
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183309912
+      }
+    ],
+    "3.9 Verify preservation tests still pass": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182209275
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183312397
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183328925
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796182209432
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183331102
+      },
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183383355
+      }
+    ],
+    "3. Fix role-based auth routing and username sign-in": [
+      {
+        "executionId": "59d09707-d4b1-4444-a6d2-3b38dce6c519",
+        "chatSessionId": "sess_f298f791-c7da-44cd-9952-3dc15ce97d65",
+        "timestamp": 1796183329031
+      }
+    ]
+  }
+}
