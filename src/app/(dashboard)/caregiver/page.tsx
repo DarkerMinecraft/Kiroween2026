@@ -23,43 +23,19 @@
 import { headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { KnownContactsManager } from "@/components/dashboard/known-contacts-manager";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { BlockedNumbersManager } from "@/components/dashboard/blocked-numbers-manager";
+import { CallRecordRow } from "@/components/dashboard/call-record-row";
+import { KnownContactsManager } from "@/components/dashboard/known-contacts-manager";
+import { ProtectionStatus } from "@/components/dashboard/protection-status";
+import { MabelMark } from "@/components/landing/site-nav";
 import { auth } from "@/lib/auth";
-import { LocalTime } from "@/components/dashboard/local-time";
-import {
-  NO_MESSAGE_TEXT,
-  chooseOutcomeValue,
-  deriveRiskLabel,
-  isMessageTaken,
-  parseReportDetails,
-} from "@/lib/dashboard/call-display";
-import { labelForDisposition } from "@/lib/dashboard/disposition-labels";
-import { maskPhoneNumber } from "@/lib/dashboard/mask-phone";
 import { ensureCaregiverRole } from "@/lib/authz";
-import { ROLES, type ProvisioningState, type SubscriptionState } from "@/lib/constants";
+import { ROLES, type SubscriptionState } from "@/lib/constants";
 import {
   loadLinkedSeniors,
   loadSeniorDetail,
-  type CallRecordView,
   type SeniorDetail,
 } from "@/lib/dashboard/caregiver";
-
-/** Human-readable labels for each Protection_Number provisioning state (Req 9.8). */
-const PROVISIONING_LABELS: Record<ProvisioningState, string> = {
-  none: "Not provisioned",
-  provisioning: "Provisioning…",
-  active: "Active",
-  releasing: "Releasing…",
-  failed: "Failed",
-};
 
 /** Human-readable labels for each Subscription state. */
 const SUBSCRIPTION_LABELS: Record<SubscriptionState, string> = {
@@ -70,93 +46,10 @@ const SUBSCRIPTION_LABELS: Record<SubscriptionState, string> = {
   trial: "Trial",
 };
 
-/**
- * Renders a single Call_Record row with its caller identifier, timestamps,
- * outcome, Risk_Assessment, and (when available) the AI Call_Report summary
- * (Req 9.3). Calls the Listener flagged get a red accent and the label
- * "Scam warning" with the highest flagged score.
- */
-const CallRecordRow = ({ record }: { record: CallRecordView }) => {
-  const risk = deriveRiskLabel(record);
-  const parsed = parseReportDetails(record.report?.reasonText);
-  const outcomeInput = {
-    screeningOutcome: record.screeningOutcome,
-    disposition: record.disposition,
-    sessionOutcome: record.sessionOutcome,
-    reportOutcome: parsed.outcome,
-  };
-  const messageTaken = isMessageTaken(outcomeInput);
+const PANEL = "rounded-2xl border border-line bg-card p-5";
+const H2 = "font-serif text-xl font-medium tracking-[-0.02em]";
 
-  return (
-    <li
-      className={`space-y-1 px-4 py-3 ${
-        risk.isWarning ? "border-l-4 border-red-700 bg-red-50 dark:bg-red-950/40" : ""
-      }`}
-    >
-      <div className="flex items-center justify-between gap-4">
-        <span className="truncate text-sm font-medium">
-          {record.knownContactName ?? maskPhoneNumber(record.callerNumber)}
-        </span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          <LocalTime iso={record.startedAt.toISOString()} />
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span>Outcome: {labelForDisposition(chooseOutcomeValue(outcomeInput))}</span>
-        {record.screeningOutcome !== record.disposition && !messageTaken ? (
-          <span>Screening: {labelForDisposition(record.screeningOutcome)}</span>
-        ) : null}
-        {risk.text ? (
-          <span
-            className={
-              risk.isWarning ? "font-semibold text-red-800 dark:text-red-300" : undefined
-            }
-          >
-            Risk: {risk.text}
-          </span>
-        ) : null}
-      </div>
-      {messageTaken ? (
-        <div className="space-y-0.5 text-xs">
-          <p className="font-medium">Message</p>
-          <p className="whitespace-pre-line text-muted-foreground">
-            {parsed.message ?? NO_MESSAGE_TEXT}
-          </p>
-        </div>
-      ) : null}
-      {record.report ? (
-        record.report.available ? (
-          <div className="space-y-1 text-xs text-muted-foreground">
-            <p>Purpose: {record.report.statedPurpose}</p>
-            <p className="whitespace-pre-line">{record.report.reasonText}</p>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            Report unavailable for this call.
-          </p>
-        )
-      ) : null}
-    {record.flaggedEvents.length > 0 ? (
-      <div className="space-y-1 text-xs">
-        <p className="font-medium">Flagged during the call</p>
-        <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
-          {record.flaggedEvents.map((event) => (
-            <li key={event.id}>
-              {event.redFlagSentence}
-              {event.riskScore !== null ? ` (risk ${event.riskScore})` : ""}
-            </li>
-          ))}
-        </ul>
-      </div>
-    ) : null}
-    </li>
-  );
-};
-
-/**
- * Renders the full detail panel for the selected, linked Senior: Protection
- * status, Subscription, call history, and the Known_Contact manager (Req 9.3).
- */
+/** Full detail for the selected, linked Senior (Req 9.3). */
 const SeniorDetailPanel = ({
   caregiverUserId,
   detail,
@@ -164,81 +57,77 @@ const SeniorDetailPanel = ({
   caregiverUserId: string;
   detail: SeniorDetail;
 }) => (
-  <div className="space-y-6">
-    <Card>
-      <CardHeader>
-        <CardTitle>{detail.senior.name ?? detail.senior.email}</CardTitle>
-        <CardDescription>{detail.senior.email}</CardDescription>
-      </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <p className="text-sm font-medium">Protection number</p>
-          <p className="text-sm text-muted-foreground">
-            {PROVISIONING_LABELS[detail.protectionNumber.provisioningState]}
-            {detail.protectionNumber.e164Number
-              ? ` · ${detail.protectionNumber.e164Number}`
-              : ""}
-          </p>
+  <div className="space-y-7">
+    <div className="space-y-3">
+      <h2 className="font-serif text-3xl font-medium tracking-[-0.02em] min-[900px]:text-4xl">
+        {detail.senior.name ?? detail.senior.email}
+      </h2>
+      {detail.senior.name ? (
+        <p className="font-mono text-xs tracking-[0.08em] text-muted-foreground">
+          {detail.senior.email}
+        </p>
+      ) : null}
+      <ProtectionStatus
+        provisioningState={detail.protectionNumber.provisioningState}
+        e164Number={detail.protectionNumber.e164Number}
+      />
+      <p className="text-sm text-body">
+        Subscription:{" "}
+        {detail.subscription.state
+          ? SUBSCRIPTION_LABELS[detail.subscription.state]
+          : "No subscription"}
+      </p>
+    </div>
+
+    <div className="grid gap-7 min-[1100px]:grid-cols-[minmax(0,1fr)_320px]">
+      <section aria-labelledby="calls-h" className="min-w-0">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 id="calls-h" className="font-serif text-2xl font-medium tracking-[-0.02em]">
+            Call history
+          </h3>
+          <span className="text-[13px] text-muted-foreground">Most recent first</span>
         </div>
-        <div>
-          <p className="text-sm font-medium">Subscription</p>
-          <p className="text-sm text-muted-foreground">
-            {detail.subscription.state
-              ? SUBSCRIPTION_LABELS[detail.subscription.state]
-              : "No subscription"}
-          </p>
-        </div>
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Contacts</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <KnownContactsManager
-          caregiverUserId={caregiverUserId}
-          seniorId={detail.senior.id}
-          contacts={detail.knownContacts}
-        />
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Blocked numbers</CardTitle>
-        <CardDescription>
-          Calls from these numbers never ring the senior.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <BlockedNumbersManager
-          caregiverUserId={caregiverUserId}
-          seniorId={detail.senior.id}
-          blockedNumbers={detail.blockedNumbers}
-        />
-      </CardContent>
-    </Card>
-
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Call history</CardTitle>
-        <CardDescription>Most recent calls first.</CardDescription>
-      </CardHeader>
-      <CardContent>
         {detail.callRecords.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No calls recorded yet.
-          </p>
+          <p className="mt-4 text-sm text-muted-foreground">No calls recorded yet.</p>
         ) : (
-          <ul className="divide-y rounded-md border">
+          <ol className="mt-4 flex flex-col gap-3">
             {detail.callRecords.map((record) => (
               <CallRecordRow key={record.id} record={record} />
             ))}
-          </ul>
+          </ol>
         )}
-      </CardContent>
-    </Card>
+      </section>
+
+      <div className="flex min-w-0 flex-col gap-5">
+        <section id="contacts" aria-labelledby="contacts-h" className={PANEL}>
+          <h3 id="contacts-h" className={`${H2} mb-3`}>
+            Contacts
+          </h3>
+          <KnownContactsManager
+            caregiverUserId={caregiverUserId}
+            seniorId={detail.senior.id}
+            contacts={detail.knownContacts}
+          />
+        </section>
+
+        <section id="blocked" aria-labelledby="blocked-h" className={PANEL}>
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h3 id="blocked-h" className={H2}>
+              Blocked numbers
+            </h3>
+            <span className="text-[13px] text-muted-foreground">Never ring</span>
+          </div>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Calls from these numbers never ring the senior.
+          </p>
+          <BlockedNumbersManager
+            caregiverUserId={caregiverUserId}
+            seniorId={detail.senior.id}
+            blockedNumbers={detail.blockedNumbers}
+          />
+        </section>
+      </div>
+    </div>
   </div>
 );
 
@@ -282,28 +171,20 @@ const CaregiverDashboardPage = async (
     : null;
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 p-6">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold">Caregiver dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage call protection for the seniors you care for.
-        </p>
-      </header>
-
-      {seniors.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">No linked seniors</CardTitle>
-            <CardDescription>
-              You are not linked to any seniors yet. Add a senior to start
-              protecting their calls.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : (
-        <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
-          <nav aria-label="Linked seniors">
-            <ul className="divide-y rounded-md border">
+    <div className="flex min-h-screen flex-1 flex-col bg-paper text-ink min-[900px]:flex-row">
+      <aside className="flex flex-col gap-6 bg-ink p-5 text-white min-[900px]:w-64 min-[900px]:shrink-0">
+        <Link href="/" className="flex items-center gap-2.5 text-white no-underline">
+          <MabelMark size={30} />
+          <span className="font-serif text-[22px] font-semibold">Mabel</span>
+        </Link>
+        <nav aria-label="Linked seniors">
+          <p className="mb-2.5 font-mono text-[11px] tracking-[0.1em] text-white/60">
+            PROTECTING
+          </p>
+          {seniors.length === 0 ? (
+            <p className="text-sm text-white/70">No linked seniors</p>
+          ) : (
+            <ul className="flex flex-col gap-1">
               {seniors.map((senior) => {
                 const isSelected = senior.id === selectedSeniorId;
                 return (
@@ -311,45 +192,68 @@ const CaregiverDashboardPage = async (
                     <Link
                       href={`/caregiver?senior=${senior.id}`}
                       aria-current={isSelected ? "page" : undefined}
-                      className={`block px-4 py-3 text-sm hover:bg-muted ${
-                        isSelected ? "bg-muted font-medium" : ""
+                      className={`flex min-h-12 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[15px] text-white no-underline ${
+                        isSelected
+                          ? "border border-white/15 bg-white/10"
+                          : "text-white/80 hover:bg-white/5"
                       }`}
                     >
-                      <span className="block truncate">
-                        {senior.name ?? senior.email}
+                      <span
+                        aria-hidden="true"
+                        className={`size-2 shrink-0 rounded-full ${
+                          isSelected ? "bg-lamp" : "bg-white/30"
+                        }`}
+                      />
+                      <span className="min-w-0">
+                        <span className="block truncate">{senior.name ?? senior.email}</span>
+                        {senior.name ? (
+                          <span className="block truncate text-xs text-white/60">
+                            {senior.email}
+                          </span>
+                        ) : null}
                       </span>
-                      {senior.name ? (
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {senior.email}
-                        </span>
-                      ) : null}
                     </Link>
                   </li>
                 );
               })}
             </ul>
-          </nav>
+          )}
+        </nav>
+      </aside>
 
-          <section>
-            {detail ? (
-              <SeniorDetailPanel
-                caregiverUserId={caregiverUserId}
-                detail={detail}
-              />
-            ) : (
-              <Card>
-                <CardHeader>
-                  <CardDescription>
-                    Select a senior to view their call history, contacts, and
-                    protection status.
-                  </CardDescription>
-                </CardHeader>
-              </Card>
-            )}
+      <main className="min-w-0 flex-1 px-4 py-6 min-[900px]:px-11 min-[900px]:py-9">
+        <header className="mb-7">
+          <p className="font-mono text-xs tracking-[0.1em] text-muted-foreground uppercase">
+            Mabel
+          </p>
+          <h1 className="mt-2 font-serif text-3xl font-medium tracking-[-0.02em]">
+            Caregiver dashboard
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage call protection for the seniors you care for.
+          </p>
+        </header>
+
+        {seniors.length === 0 ? (
+          <section className={PANEL}>
+            <h2 className={H2}>No linked seniors</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              You are not linked to any seniors yet. Add a senior to start
+              protecting their calls.
+            </p>
           </section>
-        </div>
-      )}
-    </main>
+        ) : detail ? (
+          <SeniorDetailPanel caregiverUserId={caregiverUserId} detail={detail} />
+        ) : (
+          <section className={PANEL}>
+            <p className="text-sm text-muted-foreground">
+              Select a senior to view their call history, contacts, and
+              protection status.
+            </p>
+          </section>
+        )}
+      </main>
+    </div>
   );
 };
 

@@ -1,39 +1,37 @@
-import Link from "next/link";
+import { Lamp, Wrap } from "@/components/landing/primitives";
 import { SessionCta } from "@/components/landing/session-cta";
 
-export interface FinalCtaSectionProps {
-  /** Dashboard route for the visitor's resolved role, or `undefined`. */
+/** Closing call to action on an ink panel, with a small Partner sign-in link. */
+export const FinalCtaSection = ({
+  dashboardPath,
+}: {
   readonly dashboardPath: string | undefined;
-}
-
-/**
- * Last section of the landing page. Repeats the session-aware call to action
- * and holds the page's single, small Partner mention.
- */
-export const FinalCtaSection = ({ dashboardPath }: FinalCtaSectionProps) => (
+}) => (
   <section
     aria-labelledby="final-cta-heading"
-    className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 px-6 py-16 text-center sm:py-24"
+    className="bg-ink py-20 text-white min-[900px]:py-28"
   >
-    <div className="space-y-3">
+    <Wrap className="text-center">
+      <Lamp className="size-3.5 ring-[7px]" />
       <h2
         id="final-cta-heading"
-        className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl"
+        className="mx-auto mt-8 max-w-[820px] text-[40px] leading-[1.04] tracking-[-0.02em] min-[900px]:text-[60px]"
       >
-        Protect your parent&apos;s phone today
+        Give them a second set of ears{" "}
+        <em className="font-medium text-lamp italic">on every call.</em>
       </h2>
-      <p className="mx-auto max-w-2xl text-base text-muted-foreground sm:text-lg">
-        Set up takes a few minutes, and every call after that is screened for you.
+      <p className="mx-auto mt-5 max-w-[520px] text-lg leading-[1.55] text-white/80">
+        Set up takes a few minutes. Every call after that goes through Mabel.
       </p>
-    </div>
-
-    <SessionCta dashboardPath={dashboardPath} />
-
-    <p className="text-xs text-muted-foreground">
-      Run an organization that supports older adults?{" "}
-      <Link href="/login" className="underline underline-offset-2">
-        Sign in as a partner
-      </Link>
-    </p>
+      <div className="mt-10">
+        <SessionCta dashboardPath={dashboardPath} variant="final" />
+      </div>
+      <p className="mt-7 text-xs text-white/70 min-[900px]:text-sm">
+        Run an organization that supports older adults?{" "}
+        <a href="/login" className="inline-block py-2 text-lamp underline">
+          Sign in as a partner
+        </a>
+      </p>
+    </Wrap>
   </section>
 );

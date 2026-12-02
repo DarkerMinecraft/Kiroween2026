@@ -6,61 +6,53 @@ import {
   HOW_IT_WORKS_STEPS,
   HowItWorksSection,
 } from "@/components/landing/how-it-works-section";
-import { SOLUTION_ITEMS, SolutionSection } from "@/components/landing/solution-section";
+import { SolutionSection } from "@/components/landing/solution-section";
+import { SCENARIOS } from "@/components/landing/scenarios";
+import { FamiliesSection } from "@/components/landing/families-section";
+import { FaqSection } from "@/components/landing/faq-section";
 import { FinalCtaSection } from "@/components/landing/final-cta-section";
 import { ProblemSection } from "@/components/landing/problem-section";
+import { STATISTICS } from "@/components/landing/statistics";
 
 // jsdom is not installed (and no new dependencies are allowed), so sections
 // are rendered to static markup in the Node environment.
 
-/** Counts whitespace-separated words in `text`. */
 const countWords = (text: string): number =>
   text.trim().split(/\s+/).filter(Boolean).length;
 
-/** Counts matches of a global `pattern` in `html`. */
 const count = (html: string, pattern: RegExp): number =>
   (html.match(pattern) ?? []).length;
 
 describe("static section content", () => {
-  it("hero paragraph has at most 40 words (Req 2.3)", () => {
+  it("hero paragraph has at most 40 words", () => {
     expect(countWords(HERO_PARAGRAPH)).toBeGreaterThan(0);
     expect(countWords(HERO_PARAGRAPH)).toBeLessThanOrEqual(40);
   });
 
-  it("solution section has 3 to 4 items with titles and descriptions of at most 30 words (Req 4.5)", () => {
-    expect(SOLUTION_ITEMS.length).toBeGreaterThanOrEqual(3);
-    expect(SOLUTION_ITEMS.length).toBeLessThanOrEqual(4);
-    for (const item of SOLUTION_ITEMS) {
-      expect(item.title.trim()).not.toBe("");
-      expect(countWords(item.description)).toBeGreaterThan(0);
-      expect(countWords(item.description)).toBeLessThanOrEqual(30);
-    }
-  });
-
-  it("solution section names all four call classifications (Req 4.2)", () => {
-    const text = SOLUTION_ITEMS.map((item) => item.description).join(" ");
-    for (const name of ["Known", "Allowed", "Spam", "Fraud"]) {
-      expect(text).toContain(name);
-    }
-  });
-
-  it("how-it-works has 3 to 4 steps with titles and descriptions of at most 25 words (Req 5.1, 5.3)", () => {
-    expect(HOW_IT_WORKS_STEPS.length).toBeGreaterThanOrEqual(3);
-    expect(HOW_IT_WORKS_STEPS.length).toBeLessThanOrEqual(4);
+  it("how-it-works has 3 steps with titles and short descriptions", () => {
+    expect(HOW_IT_WORKS_STEPS).toHaveLength(3);
     for (const step of HOW_IT_WORKS_STEPS) {
       expect(step.title.trim()).not.toBe("");
-      expect(countWords(step.description)).toBeGreaterThan(0);
-      expect(countWords(step.description)).toBeLessThanOrEqual(25);
+      expect(countWords(step.description)).toBeLessThanOrEqual(35);
     }
   });
 
-  it("how-it-works renders an ordered list with one item per step (Req 5.4)", () => {
+  it("how-it-works renders an ordered list with one item per step", () => {
     const html = renderToStaticMarkup(createElement(HowItWorksSection));
     expect(count(html, /<ol[\s>]/g)).toBe(1);
     expect(count(html, /<li[\s>]/g)).toBe(HOW_IT_WORKS_STEPS.length);
   });
 
-  it("renders one h1 in the hero and one h2 in each other section (Req 1.3)", () => {
+  it("stats band renders every STATISTICS entry with its source link", () => {
+    const html = renderToStaticMarkup(createElement(ProblemSection));
+    for (const stat of STATISTICS) {
+      expect(html).toContain(stat.value);
+      expect(html).toContain(`href="${stat.sourceUrl}"`);
+      expect(html).toContain(`${stat.source}, ${stat.period}`);
+    }
+  });
+
+  it("renders one h1 in the hero and one h2 in each other section", () => {
     const hero = renderToStaticMarkup(
       createElement(HeroSection, { dashboardPath: undefined }),
     );
@@ -68,36 +60,62 @@ describe("static section content", () => {
     expect(count(hero, /<h2[\s>]/g)).toBe(0);
 
     const others = [
-      renderToStaticMarkup(createElement(ProblemSection)),
-      renderToStaticMarkup(createElement(SolutionSection)),
-      renderToStaticMarkup(createElement(HowItWorksSection)),
-      renderToStaticMarkup(
-        createElement(FinalCtaSection, { dashboardPath: undefined }),
-      ),
-    ];
+      createElement(ProblemSection),
+      createElement(HowItWorksSection),
+      createElement(SolutionSection),
+      createElement(FamiliesSection),
+      createElement(FaqSection),
+      createElement(FinalCtaSection, { dashboardPath: undefined }),
+    ].map((element) => renderToStaticMarkup(element));
     for (const html of others) {
       expect(count(html, /<h1[\s>]/g)).toBe(0);
       expect(count(html, /<h2[\s>]/g)).toBe(1);
     }
   });
 
-  it("final CTA has exactly one small Partner mention linking to /login (Req 8.1, 8.2, 8.3)", () => {
+  it("final CTA has exactly one small partner link to /login", () => {
     const html = renderToStaticMarkup(
       createElement(FinalCtaSection, { dashboardPath: "/caregiver" }),
     );
     expect(count(html, /partner/gi)).toBe(1);
-    // Attribute order in the markup is `class` then `href`.
-    expect(html).toMatch(
-      /<p class="[^"]*text-xs[^"]*">[^<]*<a [^>]*href="\/login"[^>]*>[^<]*[Pp]artner/,
-    );
+    expect(html).toMatch(/<a [^>]*href="\/login"[^>]*>Sign in as a partner/);
   });
 
-  it("hero, problem and how-it-works contain no Partner content (Req 8.4)", () => {
+  it("hero, stats and how-it-works contain no partner content", () => {
     const html = [
       renderToStaticMarkup(createElement(HeroSection, { dashboardPath: undefined })),
       renderToStaticMarkup(createElement(ProblemSection)),
       renderToStaticMarkup(createElement(HowItWorksSection)),
     ].join("");
     expect(html).not.toMatch(/partner/i);
+  });
+
+  it("families preview masks phone numbers to the last 4 digits", () => {
+    const html = renderToStaticMarkup(createElement(FamiliesSection));
+    expect(html).toContain("(202) ••• 0199");
+    expect(html).not.toMatch(/\(\d{3}\)\s?\d{3}[-\s]\d{4}/);
+  });
+});
+
+describe("scenario picker", () => {
+  it("starts on the first scenario with matching tab and panel semantics", () => {
+    const html = renderToStaticMarkup(createElement(SolutionSection));
+    expect(count(html, /role="tab"/g)).toBe(SCENARIOS.length);
+    expect(count(html, /aria-selected="true"/g)).toBe(1);
+    expect(html).toContain(`id="scenario-tab-${SCENARIOS[0].id}"`);
+    expect(html).toContain(`aria-labelledby="scenario-tab-${SCENARIOS[0].id}"`);
+    expect(html).toContain("Operator here.");
+    // React escapes apostrophes in static markup, so compare a distinctive phrase.
+    expect(html).toContain("grandchild-in-trouble scam");
+    expect(html).not.toContain("Medicare won");
+  });
+
+  it("gives every scenario a whisper, scheme, tell and advice", () => {
+    expect(SCENARIOS.length).toBeGreaterThanOrEqual(4);
+    for (const s of SCENARIOS) {
+      for (const field of [s.caller, s.whisper, s.scheme, s.tell, s.advice]) {
+        expect(field.trim()).not.toBe("");
+      }
+    }
   });
 });

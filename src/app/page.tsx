@@ -2,19 +2,23 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { resolveRole } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
+import { SiteNav } from "@/components/landing/site-nav";
 import { HeroSection } from "@/components/landing/hero-section";
 import { ProblemSection } from "@/components/landing/problem-section";
 import { SolutionSection } from "@/components/landing/solution-section";
 import { HowItWorksSection } from "@/components/landing/how-it-works-section";
+import { FamiliesSection } from "@/components/landing/families-section";
+import { FaqSection } from "@/components/landing/faq-section";
 import { FinalCtaSection } from "@/components/landing/final-cta-section";
+import { SiteFooter } from "@/components/landing/site-footer";
 
 /**
- * Marketing home page for Senior Call Shield (`/`).
+ * Marketing home page for Mabel by LetsHelp (`/`).
  *
- * A React Server Component that renders five ordered sections (Hero, Problem,
- * Solution, How It Works, Final CTA). The session and effective role are
- * resolved once per request and the resulting dashboard path is passed to both
- * session-aware call-to-action instances (hero and final CTA). Next.js requires
+ * A React Server Component that renders the nav, hero, stats, how it works, scenario picker, families,
+ * FAQ, final CTA and footer. The session and effective role are
+ * resolved once per request and the resulting dashboard path is passed to each
+ * session-aware call-to-action instance (nav, hero and final CTA). Next.js requires
  * the page component to be the file's default export, defined here as an
  * arrow-function const per the workspace App Router file-convention exception.
  */
@@ -45,13 +49,19 @@ const Home = async () => {
   const dashboardPath = role ? DASHBOARD_PATH_BY_ROLE[role] : undefined;
 
   return (
-    <main className="flex flex-1 flex-col">
-      <HeroSection dashboardPath={dashboardPath} />
-      <ProblemSection />
-      <SolutionSection />
-      <HowItWorksSection />
-      <FinalCtaSection dashboardPath={dashboardPath} />
-    </main>
+    <>
+      <SiteNav dashboardPath={dashboardPath} />
+      <main className="flex flex-1 flex-col">
+        <HeroSection dashboardPath={dashboardPath} />
+        <ProblemSection />
+        <HowItWorksSection />
+        <SolutionSection />
+        <FamiliesSection />
+        <FaqSection />
+        <FinalCtaSection dashboardPath={dashboardPath} />
+      </main>
+      <SiteFooter />
+    </>
   );
 };
 
