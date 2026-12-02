@@ -27,7 +27,7 @@ vi.mock("./verify-forms", () => ({
   PhoneCodeForms: () => <form data-testid="phone-code-forms" />,
 }));
 
-import VerifyPage from "./page";
+import { VerifyContent as VerifyPage } from "./page";
 
 const render = async (search: Record<string, string> = {}) =>
   renderToStaticMarkup(await VerifyPage({ searchParams: Promise.resolve(search) }));

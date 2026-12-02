@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getVerificationStatus } from "@/app/actions/verification";
 import { isPreludeConfigured } from "@/lib/verification-service";
@@ -21,7 +22,7 @@ const StatusTag = ({ done }: { done: boolean }) => (
   </span>
 );
 
-const VerifyPage = async ({ searchParams }: VerifyPageProps) => {
+export const VerifyContent = async ({ searchParams }: VerifyPageProps) => {
   const state = await getActualRole();
   if (state.status === "signed_out") redirect("/login");
   if (state.status === "no_role") redirect("/post-auth");
@@ -106,5 +107,12 @@ const VerifyPage = async ({ searchParams }: VerifyPageProps) => {
     </main>
   );
 };
+
+/** Session, status and search params are runtime data, so they stream inside Suspense. */
+const VerifyPage = ({ searchParams }: VerifyPageProps) => (
+  <Suspense fallback={<main className="min-h-screen bg-paper" />}>
+    <VerifyContent searchParams={searchParams} />
+  </Suspense>
+);
 
 export default VerifyPage;
