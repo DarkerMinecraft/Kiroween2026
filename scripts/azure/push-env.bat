@@ -1,5 +1,5 @@
 @echo off
-rem Pushes .env / .env.production to the Azure Container App (see push-env.ps1).
+rem Pushes .env.production (default) to the Azure Container App (see push-env.ps1).
 rem Usage: push-env.bat [envfile ...]
 rem Overrides: set AZ_RESOURCE_GROUP, AZ_CONTAINER_APP, APP_DOMAIN beforehand.
 setlocal

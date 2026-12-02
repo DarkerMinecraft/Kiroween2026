@@ -108,7 +108,7 @@ scripts\azure\push-env.bat [envfile ...]
 ./scripts/azure/push-env.sh [envfile ...]
 ```
 
-By default both read `.env`, then `.env.production` if present (later wins). Each value is stored as a Container App
+By default both read only `.env.production`, so development keys in `.env` never reach Azure. `.env.production` must hold every variable the app needs. To layer `.env` underneath, pass both files in order (`push-env.bat .env .env.production`; later wins). Each value is stored as a Container App
 secret and exposed as an env var through `secretRef`. Localhost values of `BETTER_AUTH_URL`,
 `NEXT_PUBLIC_BETTER_AUTH_URL` and `APP_BASE_URL` are rewritten to the production URL.
 Each push creates a new revision. `NEXT_PUBLIC_*` values are baked in at build time, so changing them needs a rebuild.
@@ -142,7 +142,7 @@ Production uses its own Azure Database for PostgreSQL Flexible Server, separate 
 | Admin user | `mabeladmin` |
 | Access | Public endpoint, TLS required, firewall allows Azure services only |
 
-Connection strings and production keys live in the gitignored `.env.production`, which `push-env` applies on top of `.env`
+Connection strings and production keys live in the gitignored `.env.production`, which `push-env` pushes by default
 (`DATABASE_URL`, `DATABASE_URL_POOLED`, `BETTER_AUTH_SECRET`, `CRON_SECRET`, and the public URLs).
 `DATABASE_URL_POOLED` must be overridden too, because the app prefers it over `DATABASE_URL`.
 

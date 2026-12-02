@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pushes .env / .env.production to the Azure Container App as secrets + env vars.
+# Pushes .env.production (default) to the Azure Container App as secrets + env vars.
 # Usage: ./push-env.sh [envfile ...]
 # Overrides: AZ_RESOURCE_GROUP, AZ_CONTAINER_APP, APP_DOMAIN
 # BETTER_AUTH_URL, NEXT_PUBLIC_BETTER_AUTH_URL and APP_BASE_URL are rewritten to
@@ -12,7 +12,7 @@ DOMAIN="${APP_DOMAIN:-mabel.darkermine.dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 FILES=("$@")
-[ ${#FILES[@]} -eq 0 ] && FILES=(.env .env.production)
+[ ${#FILES[@]} -eq 0 ] && FILES=(.env.production)
 
 declare -A VARS=()
 ORDER=()
