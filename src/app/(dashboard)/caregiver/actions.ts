@@ -176,7 +176,6 @@ const finish = (result: {
 /** Creates a Senior account linked to the session Caregiver (Req 1.1). */
 export const addSenior = async (input: {
   email: string;
-  password: string;
   name: string;
   personalNumber: string;
 }): Promise<DashboardActionResult> => {

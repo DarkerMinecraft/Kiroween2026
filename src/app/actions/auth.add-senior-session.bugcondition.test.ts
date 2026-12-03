@@ -58,15 +58,16 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => cookieStore),
   headers: vi.fn(async () => new Headers()),
 }));
+vi.mock("@/lib/senior-invite", () => ({
+  sendSeniorInvite: vi.fn(async () => undefined),
+}));
 vi.mock("@/lib/verification-service", () => ({
   issueEmailVerification: vi.fn(async () => ({ ok: true })),
   createPhoneVerificationForUser: vi.fn(async () => ({ ok: true, pending: true })),
 }));
 
-import {
-  createPhoneVerificationForUser,
-  issueEmailVerification,
-} from "@/lib/verification-service";
+import { createPhoneVerificationForUser } from "@/lib/verification-service";
+import { sendSeniorInvite } from "@/lib/senior-invite";
 import { createSeniorProfile } from "./auth";
 
 const validDetails = fc.record({
@@ -74,7 +75,6 @@ const validDetails = fc.record({
   email: fc
     .tuple(fc.stringMatching(/^[a-z]{3,12}$/), fc.stringMatching(/^[a-z]{3,10}$/))
     .map(([local, domain]) => `${local}@${domain}.com`),
-  password: fc.stringMatching(/^[A-Za-z0-9]{8,40}$/),
 });
 
 beforeEach(() => {
@@ -129,14 +129,14 @@ describe("createSeniorProfile does not hijack the caregiver session", () => {
     );
   });
 });
-describe("Senior verification", () => {
-  it("emails a verification link and texts a code to the personal number", async () => {
-    vi.mocked(issueEmailVerification).mockClear();
+describe("Senior setup", () => {
+  it("emails a password link and texts a code, without a caregiver-set password", async () => {
+    vi.mocked(sendSeniorInvite).mockClear();
     vi.mocked(createPhoneVerificationForUser).mockClear();
+    ctxMock.password.hash.mockClear();
     const result = await createSeniorProfile({
       name: "Margaret",
       email: "margaret@example.com",
-      password: "a-good-password",
       personalNumber: "(415) 555-0123",
     });
     expect(result.ok).toBe(true);
@@ -147,11 +147,9 @@ describe("Senior verification", () => {
       }),
       expect.anything(),
     );
-    expect(issueEmailVerification).toHaveBeenCalledWith({
-      id: expect.any(String),
-      name: "Margaret",
-      email: "margaret@example.com",
-    });
+    // A random placeholder is hashed so the account has no guessable password.
+    expect(ctxMock.password.hash).toHaveBeenCalledWith(expect.stringMatching(/^[0-9a-f]{64}$/));
+    expect(sendSeniorInvite).toHaveBeenCalledWith("margaret@example.com");
     expect(createPhoneVerificationForUser).toHaveBeenCalledWith(expect.any(String), "+14155550123");
   });
 });

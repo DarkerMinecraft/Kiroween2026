@@ -258,7 +258,18 @@ const LoginForm = () => {
         </Button>
       </div>
 
-      <p className="mt-5 text-center text-sm text-body">
+      {!isSignUp && (
+        <p className="mt-5 text-center text-sm text-body">
+          <Link
+            href="/reset-password"
+            className="inline-flex min-h-11 items-center text-navy underline-offset-4 hover:underline"
+          >
+            Forgot your password, or never chose one?
+          </Link>
+        </p>
+      )}
+
+      <p className="mt-2 text-center text-sm text-body">
         {isSignUp ? (
           <>
             Already have an account?{" "}

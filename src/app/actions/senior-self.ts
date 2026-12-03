@@ -35,6 +35,7 @@ import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
 import { prisma } from "@/lib/prisma";
 import { dialCall } from "@/lib/signalwire";
 import { dialStatusUrl } from "@/lib/telephony-urls";
+import { createPhoneVerificationForUser } from "@/lib/verification-service";
 
 const SENIOR_DASHBOARD_PATH = "/senior";
 const DEFAULT_REGION_FALLBACK: DefaultRegion = "US";
@@ -134,6 +135,65 @@ export const removeMyBlockedNumber = async (
 
   revalidatePath(SENIOR_DASHBOARD_PATH);
   return { ok: true };
+};
+
+/** Result of {@link changeMyPhoneNumber}. */
+export type ChangeMyPhoneResult =
+  | { readonly ok: true; readonly codeSent: boolean }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Lets the signed-in Senior choose their own phone number. It replaces the
+ * Personal_Number (where protected calls are forwarded) and the verification
+ * phone together, marks the phone unverified, and texts a code to the new
+ * number. The Senior comes from the session only.
+ */
+export const changeMyPhoneNumber = async (
+  number: string,
+): Promise<ChangeMyPhoneResult> => {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return { ok: false, message: UNAUTHORIZED_MESSAGE };
+  const senior = await prisma.seniorProfile.findUnique({
+    where: { userId: session.user.id },
+    select: { id: true, protectionNumber: { select: { e164Number: true } } },
+  });
+  if (!senior) return { ok: false, message: UNAUTHORIZED_MESSAGE };
+
+  const normalized = normalizeToE164(String(number ?? ""), resolveDefaultRegion());
+  if (!normalized.ok) return { ok: false, message: "Enter a valid phone number." };
+
+  // Forwarding to the protection number would loop calls.
+  if (senior.protectionNumber?.e164Number === normalized.e164)
+    return { ok: false, message: "That is your protection number. Enter your own phone." };
+
+  const taken = await prisma.user.findFirst({
+    where: {
+      verificationPhoneNumber: normalized.e164,
+      phoneVerified: true,
+      id: { not: session.user.id },
+    },
+    select: { id: true },
+  });
+  if (taken) return { ok: false, message: "This phone number is already registered." };
+
+  await prisma.$transaction(async (tx) => {
+    await tx.seniorProfile.update({
+      where: { id: senior.id },
+      data: { personalNumber: normalized.e164 },
+    });
+    await tx.protectionNumber.updateMany({
+      where: { seniorId: senior.id, provisioningState: PROVISIONING_STATES.active },
+      data: { personalNumber: normalized.e164 },
+    });
+    await tx.user.update({
+      where: { id: session.user.id },
+      data: { verificationPhoneNumber: normalized.e164, phoneVerified: false },
+    });
+  });
+
+  const sent = await createPhoneVerificationForUser(session.user.id, normalized.e164);
+  revalidatePath(SENIOR_DASHBOARD_PATH);
+  return { ok: true, codeSent: sent.ok && !sent.pending };
 };
 
 /** The reasons {@link callMyCaregiver} can fail. */

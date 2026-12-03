@@ -50,9 +50,8 @@ export type CreateSeniorProfileResult =
 /** Input to the caregiver-initiated Senior creation + linking flow. */
 export interface CreateSeniorProfileInput {
   readonly caregiverUserId: string;
-  /** The Senior's sign-in email; a verification link is sent to it. */
+  /** The Senior's sign-in email; a link to choose their password is sent to it. */
   readonly email: string;
-  readonly password: string;
   readonly name: string;
   /** The Senior's Personal_Number as typed; stored in E.164 form (Req 1.2). */
   readonly personalNumber: string;
@@ -135,7 +134,6 @@ export const createSeniorProfile = async (
   // (Req 1.7). A duplicate email surfaces as `field: "email"` (Req 1.5).
   const account = await createSeniorAccount({
     email: input.email,
-    password: input.password,
     name: input.name,
     personalNumber: normalized.e164,
     careLink: { caregiverId, maxActiveLinks: MAX_ACTIVE_CARE_LINKS },

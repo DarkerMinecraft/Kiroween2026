@@ -17,6 +17,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { prisma } from "@/lib/prisma";
+import { AccountCard } from "./account-card";
 import { BlockedNumbersCard } from "./blocked-numbers-card";
 import { CallCaregiverButton } from "./call-caregiver-button";
 import { PreferencesForm } from "./preferences-form";
@@ -214,6 +216,10 @@ const SeniorDashboardPage = async () => {
   const { userId } = await requireRole(ROLES.senior);
 
   const data = await loadSeniorHome(userId);
+  const account = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, verificationPhoneNumber: true, phoneVerified: true },
+  });
   const { preferences, protection } = data;
   const contrast = preferences.contrastMode;
 
@@ -257,6 +263,16 @@ const SeniorDashboardPage = async () => {
         >
           <BlockedNumbersCard blockedNumbers={data.blockedNumbers} />
         </SectionCard>
+
+        {account && (
+          <SectionCard title="My account" description="Your password and phone number." contrast={contrast}>
+            <AccountCard
+              email={account.email}
+              phoneNumber={account.verificationPhoneNumber}
+              phoneVerified={account.phoneVerified}
+            />
+          </SectionCard>
+        )}
 
         <SectionCard title="My settings" contrast={contrast}>
           <PreferencesForm

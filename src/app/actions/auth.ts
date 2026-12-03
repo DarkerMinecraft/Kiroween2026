@@ -20,6 +20,7 @@
  * Senior's id so the linking action can attach a Care_Link in a follow-up step.
  */
 
+import { randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { APIError } from "better-auth/api";
@@ -31,6 +32,7 @@ import {
   createPhoneVerificationForUser,
   issueEmailVerification,
 } from "@/lib/verification-service";
+import { sendSeniorInvite } from "@/lib/senior-invite";
 import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { ACCEPTANCE_DOCUMENT_SET } from "@/lib/legal-version";
 import { logError } from "@/lib/log-redaction";
@@ -103,7 +105,12 @@ export interface RegisterAccountInput extends RegisterCaregiverInput {
 export interface CreateSeniorProfileInput {
   /** The Senior's sign-in email. A verification link is sent to it. */
   readonly email: string;
-  readonly password: string;
+  /**
+   * Not used by the Caregiver flow. A Senior chooses their own password from an
+   * emailed link, so a random, never-shared one is stored until then. Only
+   * tests and seed scripts pass this.
+   */
+  readonly password?: string;
   readonly name: string;
   /** Already-normalized E.164 Personal_Number stored on the SeniorProfile. */
   readonly personalNumber?: string;
@@ -503,18 +510,18 @@ export const registerCaregiver = async (
 ): Promise<ActionResult> => registerAccount({ ...input, role: "caregiver" });
 
 /**
- * Best effort: emails the Senior a verification link and texts a code to the
- * Personal_Number. The account is kept if a send fails; the Senior can resend
- * from /verify after signing in.
+ * Best effort: emails the Senior a link to choose their own password and texts
+ * a code to the Personal_Number. The account is kept if a send fails; the
+ * Senior can ask for a new link on the sign-in page and a new code on their
+ * account page.
  */
 const sendSeniorVerifications = async (
   userId: string,
-  name: string,
   email: string,
   phoneE164: string | undefined,
 ): Promise<void> => {
   try {
-    await issueEmailVerification({ id: userId, name, email });
+    await sendSeniorInvite(email);
     if (phoneE164 !== undefined)
       await createPhoneVerificationForUser(userId, phoneE164);
   } catch {
@@ -546,7 +553,7 @@ export const createSeniorProfile = async (
 
   const validated = validateInput({
     name: input.name,
-    password: input.password,
+    password: input.password ?? randomBytes(32).toString("hex"),
     email: input.email ?? "",
   });
   if (!validated.ok)
@@ -619,7 +626,7 @@ export const createSeniorProfile = async (
         });
         return created;
       });
-      await sendSeniorVerifications(account.userId, name, email, phoneE164);
+      await sendSeniorVerifications(account.userId, email, phoneE164);
       return { ok: true, profileId: profile.id };
     }
 
@@ -653,7 +660,7 @@ export const createSeniorProfile = async (
       });
       return profile.id;
     });
-    await sendSeniorVerifications(account.userId, name, email, phoneE164);
+    await sendSeniorVerifications(account.userId, email, phoneE164);
     return { ok: true, profileId };
   } catch (error) {
     if (error instanceof Error && error.message === CARE_LINK_CAP_EXCEEDED) {

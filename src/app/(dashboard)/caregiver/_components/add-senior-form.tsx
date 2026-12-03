@@ -13,27 +13,23 @@ const INPUT = "h-11 rounded-xl bg-card px-3.5 text-base";
 const PILL = "h-auto min-h-11 rounded-full px-5 text-sm font-semibold";
 
 /**
- * Add senior form. Typed values survive a failure except the password; on
- * success the new Senior is selected in the dashboard.
+ * Add senior form. The caregiver never sets a password: the senior gets an
+ * emailed link and chooses their own. On success the new Senior is selected in
+ * the dashboard.
  */
 export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
   const router = useRouter();
   const { run, isPending, failure } = useDashboardAction();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [personalNumber, setPersonalNumber] = useState("");
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const submittedPassword = password;
-    // Clear the password up front; it is never kept after an attempt.
-    setPassword("");
     run(
       () => addSenior({
           name,
           email: email.trim(),
-          password: submittedPassword,
           personalNumber,
         }),
       (result) => {
@@ -74,21 +70,8 @@ export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
         <ActionError failure={failure} field="email" />
       </div>
       <p className="text-sm text-muted-foreground sm:col-span-2">
-        Your senior signs in with this email and password. We send a verification link to the email and a code by text to the personal number.
+        We email your senior a link to choose their own password, and text a code to the personal number. They can change both later from their account page.
       </p>
-      <div className="space-y-2">
-        <Label htmlFor="add-senior-password">Password</Label>
-        <Input
-          id="add-senior-password"
-          type="password"
-          className={INPUT}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          required
-        />
-        <ActionError failure={failure} field="password" />
-      </div>
       <div className="space-y-2">
         <Label htmlFor="add-senior-personal-number">Personal number</Label>
         <Input
@@ -106,7 +89,7 @@ export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
       <div className="space-y-2 sm:col-span-2">
         <ActionError
           failure={failure}
-          exclude={["name", "email", "password", "personalNumber"]}
+          exclude={["name", "email", "personalNumber"]}
         />
         <Button
           type="submit"
