@@ -13,6 +13,7 @@ const signInEmail = vi.fn();
 const assign = vi.fn();
 const setPhoneError = vi.fn();
 let roleValue = "caregiver";
+let searchQuery = "mode=signup";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
@@ -23,7 +24,7 @@ vi.mock("react", async (importOriginal) => ({
     init === null ? setPhoneError : vi.fn(),
   ],
 }));
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams("mode=signup") }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(searchQuery) }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: React.ReactNode }) => (
     <a href={href}>{children}</a>
@@ -53,6 +54,7 @@ const loginForm = () => {
 beforeEach(() => {
   vi.clearAllMocks();
   roleValue = "caregiver";
+  searchQuery = "mode=signup";
   vi.stubGlobal("window", { location: { assign } });
 });
 
@@ -117,5 +119,54 @@ describe("sign-up submission", () => {
 
     expect(setPhoneError).toHaveBeenCalledTimes(1);
     expect(setPhoneError).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("sign-in navigation after success", () => {
+  const signInClick = async () => {
+    searchQuery = "";
+    signInEmail.mockResolvedValue({ error: null });
+    const button = findByText(loginForm(), Button, "Sign in");
+    await (button.props.onClick as () => Promise<void>)();
+  };
+
+  it("navigates to the path resolvePostAuthPath returns", async () => {
+    resolvePostAuthPath.mockResolvedValue("/senior");
+    await signInClick();
+    expect(assign).toHaveBeenCalledWith("/senior");
+  });
+
+  it("navigates to /post-auth when resolvePostAuthPath rejects", async () => {
+    resolvePostAuthPath.mockRejectedValue(new Error("unexpected response"));
+    await signInClick();
+    expect(assign).toHaveBeenCalledWith("/post-auth");
+  });
+});
+
+// Preservation (senior-login-after-password-reset-fix, Req 3.1): a rejected
+// password keeps the user on /login with an error and never resolves a role.
+describe("sign-in with a wrong password", () => {
+  it("shows the error, stays on /login and does not call resolvePostAuthPath", async () => {
+    searchQuery = "";
+    signInEmail.mockResolvedValue({ error: { message: "Invalid email or password" } });
+
+    const button = findByText(loginForm(), Button, "Sign in");
+    await (button.props.onClick as () => Promise<void>)();
+
+    expect(toast.error).toHaveBeenCalledWith("Invalid email or password");
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(resolvePostAuthPath).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it("falls back to a generic error message when the server gives none", async () => {
+    searchQuery = "";
+    signInEmail.mockResolvedValue({ error: {} });
+
+    const button = findByText(loginForm(), Button, "Sign in");
+    await (button.props.onClick as () => Promise<void>)();
+
+    expect(toast.error).toHaveBeenCalledWith("Sign in failed");
+    expect(assign).not.toHaveBeenCalled();
   });
 });

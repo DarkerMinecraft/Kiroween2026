@@ -1,0 +1,119 @@
+{
+  "pbtResults": {
+    "3.2 Verify bug condition exploration test now passes": {
+      "status": "passed",
+      "lastRunTimestamp": 1796312683566
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312368083
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312371890
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312414121
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312368318
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312417187
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312483273
+      }
+    ],
+    "3.1 Implement the fix": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312368460
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312485339
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312671536
+      }
+    ],
+    "3.2 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312368598
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312673511
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312688567
+      }
+    ],
+    "3.3 Verify preservation tests still pass": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312368721
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312690231
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312708799
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312368856
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312711049
+      },
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312773197
+      }
+    ],
+    "3. Fix for proxy intercepting the post-sign-in Server Action": [
+      {
+        "executionId": "77ad5a52-c9f0-4791-ac2f-a173abf212f8",
+        "chatSessionId": "sess_9df92731-dfdf-40a6-bc19-49fc94db04bd",
+        "timestamp": 1796312709033
+      }
+    ]
+  }
+}

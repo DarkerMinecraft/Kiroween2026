@@ -21,6 +21,7 @@ import { GENERIC_FAILURE_MESSAGE } from "@/lib/action-messages";
 import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
 import { resolveRole } from "@/lib/authz";
+import { isBilledByStripe } from "@/lib/complimentary";
 import { ROLES, SUBSCRIPTION_STATES, type Role } from "@/lib/constants";
 import { logError } from "@/lib/log-redaction";
 import { prisma } from "@/lib/prisma";
@@ -163,6 +164,8 @@ interface RetainedSubscription {
   readonly amountCentsSnapshot: number | null;
   readonly subscriptionStartedAt: Date;
   readonly needsStripeCancel: boolean;
+  /** False for free seats and demo trials: nothing exists in Stripe, nothing was billed. */
+  readonly billedByStripe: boolean;
 }
 
 /** Collects the subscriptions owned by the account (Caregiver or Partner). */
@@ -192,14 +195,19 @@ const collectOwnedSubscriptions = async (
   });
   if (!billing) return [];
 
-  return billing.subscriptions.map((sub) => ({
-    stripeSubscriptionId: sub.stripeSubscriptionId,
-    stripeCustomerId: billing.stripeCustomerId,
-    plan,
-    amountCentsSnapshot: sub.monthlyPriceCents,
-    subscriptionStartedAt: sub.createdAt,
-    needsStripeCancel: sub.state !== SUBSCRIPTION_STATES.canceled,
-  }));
+  return billing.subscriptions.map((sub) => {
+    const billedByStripe = isBilledByStripe(sub.stripeSubscriptionId);
+    return {
+      stripeSubscriptionId: sub.stripeSubscriptionId,
+      stripeCustomerId: billing.stripeCustomerId,
+      plan,
+      amountCentsSnapshot: sub.monthlyPriceCents,
+      subscriptionStartedAt: sub.createdAt,
+      // Free seats and demo trials have no Stripe subscription to cancel.
+      needsStripeCancel: billedByStripe && sub.state !== SUBSCRIPTION_STATES.canceled,
+      billedByStripe,
+    };
+  });
 };
 
 /** Releases a Senior's Protection_Number at SignalWire; throws TelephonyError on failure. */
@@ -358,9 +366,11 @@ export const deleteMyAccount = async (
       }
 
       // Retention rows hold Stripe ids, plan, amount and dates only (Req 7.14).
-      if (subscriptions.length > 0) {
+      // Only billed subscriptions are kept; free seats and demo trials were never charged.
+      const retained = subscriptions.filter((sub) => sub.billedByStripe);
+      if (retained.length > 0) {
         await tx.billingRetentionRecord.createMany({
-          data: subscriptions.map((sub) => ({
+          data: retained.map((sub) => ({
             stripeCustomerId: sub.stripeCustomerId,
             stripeSubscriptionId: sub.stripeSubscriptionId,
             plan: sub.plan,

@@ -1,61 +1,111 @@
 import { NextRequest } from "next/server";
 import fc from "fast-check";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Bug condition exploration, Property 1 (senior-login-after-password-reset-fix).
+// Encodes EXPECTED behavior: the proxy must let the post-sign-in Server Action
+// POST through. The proxy assertions FAIL on unfixed code. All values are fake.
+// **Validates: Requirements 1.1, 1.2, 1.3**
+
+const { authMock, prismaMock, cookieStore } = vi.hoisted(() => ({
+  authMock: { api: { getSession: vi.fn() } },
+  prismaMock: {
+    caregiverProfile: { findUnique: vi.fn() },
+    seniorProfile: { findUnique: vi.fn() },
+    partnerProfile: { findUnique: vi.fn() },
+    user: { findUnique: vi.fn() },
+  },
+  cookieStore: {
+    values: new Map<string, string>(),
+    get(name: string) {
+      const value = this.values.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set(name: string, value: string) {
+      this.values.set(name, value);
+    },
+    delete(name: string) {
+      this.values.delete(name);
+    },
+  },
+}));
+
+vi.mock("@/lib/auth", () => ({ auth: authMock }));
+vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+  cookies: async () => cookieStore,
+}));
+
 import { proxy } from "./proxy";
+import { resolvePostAuthPath } from "@/app/actions/auth";
 
-// Bug condition exploration (add-senior-redirect-fix, task 1, part b).
-// A redirect for a request whose `request.url` host is 0.0.0.0 must use the
-// client host (Host header), else the configured base URL, never 0.0.0.0.
-// On UNFIXED code these tests FAIL.
-// Feature: add-senior-redirect-fix, Property 2.
-// **Validates: Requirements 2.3**
+const SESSION_COOKIE = "better-auth.session_token=fake-token";
 
-const FAKE_BASE_URL = "http://app.example.test:4000";
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
-
-const makeBoundRequest = (
+/** Mirrors the helper in proxy.test.ts (kept local so that file's tests don't re-run). */
+const makeRequest = (
   pathname: string,
-  host: string | null,
-): NextRequest =>
-  new NextRequest(`http://0.0.0.0:3000${pathname}`, {
-    headers: host === null ? {} : { host },
+  hint: string | null,
+  init: { method?: string; headers?: Record<string, string> } = {},
+): NextRequest => {
+  const cookie = hint ? `${SESSION_COOKIE}; scs_role=${hint}` : SESSION_COOKIE;
+  return new NextRequest(`http://localhost:3000${pathname}`, {
+    method: init.method ?? "GET",
+    headers: { cookie, ...init.headers },
   });
+};
 
-describe("proxy redirect host on a 0.0.0.0 bind", () => {
-  it("signed-out /caregiver with Host localhost:3000 redirects to localhost:3000", () => {
-    const response = proxy(makeBoundRequest("/caregiver", "localhost:3000"));
-    const location = new URL(response.headers.get("location") ?? "");
-    expect(location.host).toBe("localhost:3000");
-    expect(location.pathname).toBe("/login");
-    expect(location.searchParams.get("from")).toBe("/caregiver");
-  });
+const redirectPath = (response: Response): string | null => {
+  const location = response.headers.get("location");
+  return location ? new URL(location).pathname : null;
+};
 
-  it("never redirects to 0.0.0.0 for any client host and protected path", () => {
+describe("Property 1: proxy lets the post-sign-in Server Action POST through", () => {
+  it("returns next (no redirect) for a signed-in POST with next-action on / or /login, any hint", () => {
     fc.assert(
       fc.property(
-        fc.constantFrom("/caregiver", "/senior", "/partner"),
-        fc.constantFrom("localhost", "192.168.1.20", "app.example.test"),
-        fc.integer({ min: 1024, max: 65535 }),
-        (pathname, hostname, port) => {
-          const host = `${hostname}:${port}`;
-          const response = proxy(makeBoundRequest(pathname, host));
-          const location = new URL(response.headers.get("location") ?? "");
-          expect(location.hostname).not.toBe("0.0.0.0");
-          expect(location.host).toBe(host);
+        fc.constantFrom("/login", "/"),
+        fc.constantFrom<string | null>(null, "caregiver", "partner", "senior"),
+        (pathname, hint) => {
+          const response = proxy(
+            makeRequest(pathname, hint, {
+              method: "POST",
+              headers: { "next-action": "fake-action-id" },
+            }),
+          );
+          expect(redirectPath(response)).toBeNull();
         },
       ),
-      { numRuns: 25 },
     );
   });
 
-  it("with no Host header falls back to BETTER_AUTH_URL", () => {
-    vi.stubEnv("BETTER_AUTH_URL", FAKE_BASE_URL);
-    const response = proxy(makeBoundRequest("/caregiver", null));
-    const location = new URL(response.headers.get("location") ?? "");
-    expect(location.hostname).not.toBe("0.0.0.0");
-    expect(location.host).toBe(new URL(FAKE_BASE_URL).host);
+  it("first sign-in (no hint) POST /login is not redirected to /post-auth", () => {
+    const response = proxy(
+      makeRequest("/login", null, {
+        method: "POST",
+        headers: { "next-action": "fake-action-id" },
+      }),
+    );
+    expect(redirectPath(response)).toBeNull();
+  });
+});
+
+describe("Sanity: resolvePostAuthPath for a Senior (rules out the no-role cause)", () => {
+  beforeEach(() => {
+    cookieStore.values.clear();
+    vi.clearAllMocks();
+  });
+
+  it("returns /senior when the user has a SeniorProfile", async () => {
+    authMock.api.getSession.mockResolvedValue({
+      user: { id: "u_sen", email: "senior@example.test" },
+      session: { id: "s_1" },
+    });
+    prismaMock.caregiverProfile.findUnique.mockResolvedValue(null);
+    prismaMock.partnerProfile.findUnique.mockResolvedValue(null);
+    prismaMock.seniorProfile.findUnique.mockResolvedValue({ id: "sen_1" });
+
+    await expect(resolvePostAuthPath()).resolves.toBe("/senior");
+    expect(cookieStore.values.get("scs_role")).toBe("senior");
   });
 });

@@ -404,3 +404,30 @@ describe("deleteMyAccount: billing retention rows", () => {
     expect(h.db.billingRetentionRecord.createMany).not.toHaveBeenCalled();
   });
 });
+
+describe("deleteMyAccount: free seats and demo trials", () => {
+  it("deletes a Caregiver with a free seat without calling Stripe for it", async () => {
+    h.db.billingAccount.findFirst.mockResolvedValue({
+      stripeCustomerId: "cus_1",
+      subscriptions: [sub("comp_free1"), sub("comp_free2")],
+    });
+
+    expect(await deleteMyAccount(valid)).toEqual({ ok: true });
+    expect(h.cancelSubscription).not.toHaveBeenCalled();
+    expect(h.db.billingRetentionRecord.createMany).not.toHaveBeenCalled();
+    expect(h.db.user.delete).toHaveBeenCalledWith({ where: { id: USER_ID } });
+  });
+
+  it("cancels and retains only the real Stripe subscription when mixed with free seats and trials", async () => {
+    h.db.billingAccount.findFirst.mockResolvedValue({
+      stripeCustomerId: "cus_1",
+      subscriptions: [sub("comp_free1"), sub("sub_paid"), sub("demo-trial-s1", "trial")],
+    });
+
+    expect(await deleteMyAccount(valid)).toEqual({ ok: true });
+    expect(h.cancelSubscription).toHaveBeenCalledTimes(1);
+    expect(h.cancelSubscription).toHaveBeenCalledWith("sub_paid");
+    const { data } = h.db.billingRetentionRecord.createMany.mock.calls[0][0];
+    expect(data.map((row: { stripeSubscriptionId: string }) => row.stripeSubscriptionId)).toEqual(["sub_paid"]);
+  });
+});

@@ -27,10 +27,15 @@ const loadProxy = async (): Promise<ProxyFn> => {
 
 const SESSION_COOKIE = "better-auth.session_token=fake-token";
 
-const makeRequest = (pathname: string, hint?: string): NextRequest => {
+const makeRequest = (
+  pathname: string,
+  hint?: string,
+  init: { method?: string; headers?: Record<string, string> } = {},
+): NextRequest => {
   const cookie = hint ? `${SESSION_COOKIE}; scs_role=${hint}` : SESSION_COOKIE;
   return new NextRequest(`http://localhost:3000${pathname}`, {
-    headers: { cookie },
+    method: init.method ?? "GET",
+    headers: { cookie, ...init.headers },
   });
 };
 

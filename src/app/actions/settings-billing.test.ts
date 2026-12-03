@@ -256,6 +256,81 @@ describe("listMySubscriptions", () => {
   });
 });
 
+describe("free seats and demo trials", () => {
+  const listRow = (stripeSubscriptionId: string, state: string = SUBSCRIPTION_STATES.active) => ({
+    id: "sub_local",
+    stripeSubscriptionId,
+    state,
+    monthlyPriceCents: 0,
+    quantity: null,
+    cancelAtPeriodEnd: false,
+    periodEndAt: null,
+    seniorId: null,
+    senior: null,
+  });
+
+  it("lists a free seat without reading Stripe", async () => {
+    prismaMock.billingAccount.findFirst.mockResolvedValue({
+      caregiverId: "cg_1",
+      subscriptions: [listRow("comp_free1")],
+    });
+    const [row] = await listMySubscriptions();
+
+    expect(stripeMock.retrieveSubscriptionPeriodEnd).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ freeSeat: true, billedByStripe: false, periodEndUnavailable: false });
+  });
+
+  it("lists a demo trial without reading Stripe and without marking it free", async () => {
+    prismaMock.billingAccount.findFirst.mockResolvedValue({
+      caregiverId: "cg_1",
+      subscriptions: [listRow("demo-trial-s1", SUBSCRIPTION_STATES.trial)],
+    });
+    const [row] = await listMySubscriptions();
+
+    expect(stripeMock.retrieveSubscriptionPeriodEnd).not.toHaveBeenCalled();
+    expect(row).toMatchObject({ freeSeat: false, billedByStripe: false });
+  });
+
+  it("still reads Stripe for a billed subscription", async () => {
+    prismaMock.billingAccount.findFirst.mockResolvedValue({
+      caregiverId: "cg_1",
+      subscriptions: [listRow("sub_stripe_seat")],
+    });
+    const [row] = await listMySubscriptions();
+
+    expect(stripeMock.retrieveSubscriptionPeriodEnd).toHaveBeenCalledWith("sub_stripe_seat");
+    expect(row).toMatchObject({ freeSeat: false, billedByStripe: true });
+  });
+
+  it("refuses to cancel a free seat with no Stripe call, write, audit or email", async () => {
+    prismaMock.subscription.findFirst.mockResolvedValue(baseSub({ stripeSubscriptionId: "comp_free1" }));
+    const result = await cancelMySubscription("sub_local");
+
+    expect(result).toMatchObject({ ok: false, code: "not_billed" });
+    expect(stripeMock.scheduleCancelAtPeriodEnd).not.toHaveBeenCalled();
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+    expect(auditMock.recordAuditEvent).not.toHaveBeenCalled();
+    expect(emailMock.sendCancellationEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses to cancel a demo trial the same way", async () => {
+    prismaMock.subscription.findFirst.mockResolvedValue(
+      baseSub({ stripeSubscriptionId: "demo-trial-s1", state: SUBSCRIPTION_STATES.trial }),
+    );
+    expect(await cancelMySubscription("sub_local")).toMatchObject({ ok: false, code: "not_billed" });
+    expect(stripeMock.scheduleCancelAtPeriodEnd).not.toHaveBeenCalled();
+  });
+
+  it("treats resume on a free seat as a no-op with no Stripe call", async () => {
+    prismaMock.subscription.findFirst.mockResolvedValue(
+      baseSub({ stripeSubscriptionId: "comp_free1", cancelAtPeriodEnd: true }),
+    );
+    expect(await resumeMySubscription("sub_local")).toEqual({ ok: true, status: "not_scheduled" });
+    expect(stripeMock.resumeScheduledCancellation).not.toHaveBeenCalled();
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+  });
+});
+
 describe("openBillingPortal", () => {
   it("returns the portal url, returning to /settings (Req 11.4)", async () => {
     prismaMock.billingAccount.findFirst.mockResolvedValue({ stripeCustomerId: "cus_1" });

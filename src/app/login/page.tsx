@@ -77,7 +77,14 @@ const LoginForm = () => {
     // Resolve the role-specific dashboard and set the proxy's role hint
     // cookie, then navigate with a full-page load to avoid the Cache Components
     // client-side refresh failure after authentication.
-    redirectToDashboard(await resolvePostAuthPath());
+    // If the action call fails, `/post-auth` resolves the role on navigation.
+    let path = "/post-auth";
+    try {
+      path = await resolvePostAuthPath();
+    } catch {
+      path = "/post-auth";
+    }
+    redirectToDashboard(path);
   };
 
   const handleSignUp = async () => {

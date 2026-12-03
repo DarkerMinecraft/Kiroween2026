@@ -17,6 +17,7 @@ import { revalidatePath } from "next/cache";
 import { GENERIC_FAILURE_MESSAGE } from "@/lib/action-messages";
 import { recordAuditEvent } from "@/lib/audit";
 import { auth } from "@/lib/auth";
+import { isBilledByStripe, isComplimentarySubscription } from "@/lib/complimentary";
 import { SUBSCRIPTION_STATES, type SubscriptionState } from "@/lib/constants";
 import { sendCancellationEmail } from "@/lib/cancellation-email";
 import { logError } from "@/lib/log-redaction";
@@ -44,9 +45,18 @@ export interface SubscriptionSettingsSummary {
   readonly quantity: number | null;
   /** True when the Stripe period-end read failed (Req 8.8). */
   readonly periodEndUnavailable: boolean;
+  /** A free seat given by an admin (`comp_…`): never billed. */
+  readonly freeSeat: boolean;
+  /** False for free seats and demo trials, which have no Stripe subscription to cancel or resume. */
+  readonly billedByStripe: boolean;
 }
 
-export type BillingFailureCode = "not_signed_in" | "not_authorized" | "already_canceled" | "billing_failed";
+export type BillingFailureCode =
+  | "not_signed_in"
+  | "not_authorized"
+  | "already_canceled"
+  | "billing_failed"
+  | "not_billed";
 
 /** Outcome of {@link cancelMySubscription}. */
 export type CancelMySubscriptionResult =
@@ -74,6 +84,8 @@ const BILLING_NOT_CHANGED_MESSAGE = "Billing failed. Your subscription was not c
 const PORTAL_UNAVAILABLE_MESSAGE =
   "The billing portal is unavailable right now. Please try again later.";
 const UNASSIGNED_SEAT_LABEL = "Unassigned seat";
+const NOT_BILLED_MESSAGE =
+  "This plan isn't billed, so there's nothing to cancel. Contact support if you want it removed.";
 
 /** States from which a cancellation may be scheduled (Req 9.1). */
 const CANCELABLE_STATES: readonly string[] = [
@@ -166,7 +178,9 @@ export const listMySubscriptions = async (): Promise<SubscriptionSettingsSummary
       account.subscriptions.map(async (subscription): Promise<SubscriptionSettingsSummary> => {
         let periodEndAt = subscription.periodEndAt;
         let periodEndUnavailable = false;
-        if (PERIOD_END_READ_STATES.includes(subscription.state)) {
+        const billedByStripe = isBilledByStripe(subscription.stripeSubscriptionId);
+        // Free seats and demo trials have nothing in Stripe to read.
+        if (billedByStripe && PERIOD_END_READ_STATES.includes(subscription.state)) {
           try {
             const live = await retrieveSubscriptionPeriodEnd(subscription.stripeSubscriptionId);
             if (live) periodEndAt = live;
@@ -193,6 +207,8 @@ export const listMySubscriptions = async (): Promise<SubscriptionSettingsSummary
           assignedSeniorLabel,
           quantity: subscription.quantity,
           periodEndUnavailable,
+          freeSeat: isComplimentarySubscription(subscription.stripeSubscriptionId),
+          billedByStripe,
         };
       }),
     );
@@ -226,6 +242,9 @@ export const cancelMySubscription = async (
     }
     if (subscription.cancelAtPeriodEnd) {
       return { ok: true, status: "already_scheduled", periodEndAt: subscription.periodEndAt };
+    }
+    if (!isBilledByStripe(subscription.stripeSubscriptionId)) {
+      return { ok: false, code: "not_billed", message: NOT_BILLED_MESSAGE };
     }
 
     let periodEnd: Date;
@@ -282,7 +301,7 @@ export const resumeMySubscription = async (
           "This subscription has already ended. Add protection from your dashboard to start a new one.",
       };
     }
-    if (!subscription.cancelAtPeriodEnd) {
+    if (!subscription.cancelAtPeriodEnd || !isBilledByStripe(subscription.stripeSubscriptionId)) {
       return { ok: true, status: "not_scheduled" };
     }
 

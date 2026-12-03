@@ -101,6 +101,8 @@ const sub = {
   assignedSeniorLabel: "Fake Senior",
   quantity: null,
   periodEndUnavailable: false,
+  freeSeat: false,
+  billedByStripe: true,
 };
 
 const render = async (
@@ -179,6 +181,24 @@ describe("Settings page: Caregiver and Partner", () => {
     expect(html).toContain('data-island="keep"');
     expect(html).not.toContain('data-island="cancel"');
     expect(html).toContain("Ends on");
+  });
+
+  it("shows a free seat as free, with no Cancel or Keep", async () => {
+    const html = await render(ROLES.caregiver, account(), {
+      subs: [{ ...sub, monthlyPriceCents: 0, freeSeat: true, billedByStripe: false }],
+    });
+    expect(html).toContain("Free seat");
+    expect(html).not.toContain("$0.00");
+    expect(html).not.toContain('data-island="cancel"');
+    expect(html).not.toContain('data-island="keep"');
+  });
+
+  it("shows no Cancel for a demo trial, which Stripe does not bill", async () => {
+    const html = await render(ROLES.caregiver, account(), {
+      subs: [{ ...sub, state: "trial", billedByStripe: false }],
+    });
+    expect(html).not.toContain('data-island="cancel"');
+    expect(html).not.toContain("Free seat");
   });
 
   it("shows an empty-billing message without subscriptions", async () => {

@@ -55,11 +55,16 @@ export const decideProxyRoute = (
   hasSession: boolean,
   hintRole: Role | null,
   searchParams: URLSearchParams,
+  isNavigation = true,
 ): ProxyDecision => {
   if (isProtectedPath(pathname) && !hasSession)
     return { type: "redirect", path: LOGIN_PATH, search: { from: pathname } };
 
+  // Only page navigations are bounced. A Server Action POST to `/` or `/login`
+  // (for example `resolvePostAuthPath` right after sign-in) must reach its
+  // handler: a redirect would swallow the action response.
   if (
+    isNavigation &&
     hasSession &&
     SIGNED_IN_REDIRECT_PATHS.includes(pathname) &&
     searchParams.get("session") !== "expired"
@@ -142,7 +147,18 @@ export const proxy = (request: NextRequest): NextResponse => {
   const hasSession = getSessionCookie(request) !== null;
   const hintRole = roleFromHint(request.cookies.get(ROLE_HINT_COOKIE)?.value);
 
-  const decision = decideProxyRoute(pathname, hasSession, hintRole, searchParams);
+  const method = request.method.toUpperCase();
+  const isNavigation =
+    (method === "GET" || method === "HEAD") &&
+    !request.headers.has("next-action");
+
+  const decision = decideProxyRoute(
+    pathname,
+    hasSession,
+    hintRole,
+    searchParams,
+    isNavigation,
+  );
   if (decision.type === "next") return NextResponse.next();
 
   const url = new URL(decision.path, resolveRedirectOrigin(request));

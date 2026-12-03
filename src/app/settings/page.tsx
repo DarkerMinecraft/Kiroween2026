@@ -341,10 +341,13 @@ const SubscriptionItem = ({
   const canceled = item.state === "canceled";
   const periodEndLabel = item.periodEndAt ? formatDateUtc(item.periodEndAt) : null;
   const endsAt = item.cancelAtPeriodEnd && !canceled;
+  // Free seats and demo trials have no Stripe subscription, so there is nothing to cancel or keep.
   const canCancel =
-    !endsAt && (item.state === "active" || item.state === "trial" || item.state === "past_due");
+    item.billedByStripe &&
+    !endsAt &&
+    (item.state === "active" || item.state === "trial" || item.state === "past_due");
   const canKeep =
-    endsAt && (!item.periodEndAt || item.periodEndAt.getTime() > nowMs);
+    item.billedByStripe && endsAt && (!item.periodEndAt || item.periodEndAt.getTime() > nowMs);
   return (
     <li className="space-y-3 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -358,7 +361,9 @@ const SubscriptionItem = ({
           <Fact label="Protects" value={item.assignedSeniorLabel} />
         ) : null}
         {item.quantity !== null ? <Fact label="Billed quantity" value={item.quantity} /> : null}
-        {item.monthlyPriceCents !== null ? (
+        {item.freeSeat ? (
+          <Fact label="Price" value="Free seat" />
+        ) : item.monthlyPriceCents !== null ? (
           <Fact label="Price" value={`$${(item.monthlyPriceCents / 100).toFixed(2)} per month`} />
         ) : null}
         {!canceled && periodEndLabel ? (
