@@ -19,6 +19,10 @@
 import { prisma } from "@/lib/prisma";
 import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
 import { CAREGIVER_DASHBOARD_LIMITS } from "@/lib/constants";
+import {
+  syncCaregiverFamilyContact,
+  type CaregiverFamilyContactClient,
+} from "@/lib/caregiver-family-contact";
 
 /** The reasons a contact-number action can fail, for typed caller handling. */
 export type ContactNumberErrorCode =
@@ -94,6 +98,22 @@ const isUniqueViolation = (error: unknown): boolean =>
   error !== null &&
   (error as { code?: unknown }).code === "P2002";
 
+/**
+ * Adds the Caregiver's (new) primary number as a Family_Contact on every
+ * Senior with an active Care_Link, inside the caller's transaction.
+ */
+const syncLinkedSeniors = async (
+  tx: CaregiverFamilyContactClient,
+  caregiverId: string,
+): Promise<void> => {
+  const links = await tx.careLink.findMany({
+    where: { caregiverId, active: true },
+    select: { seniorId: true },
+  });
+  for (const { seniorId } of links)
+    await syncCaregiverFamilyContact(tx, { caregiverId, seniorId });
+};
+
 const unauthorized = () =>
   failure("unauthorized", "Account is not a caregiver.");
 
@@ -144,6 +164,8 @@ export const saveCaregiverContactNumber = async (
         },
         select: { id: true },
       });
+      // Only the first (primary) number matters; later numbers are not primary.
+      if (existing.length === 0) await syncLinkedSeniors(tx, caregiverId);
       return created.id;
     });
     return { ok: true, data: { id } };
@@ -189,6 +211,7 @@ export const setPrimaryCaregiverContactNumber = async (
         where: { id: target.id },
         data: { isPrimary: true },
       });
+      await syncLinkedSeniors(tx, caregiverId);
     });
     return { ok: true };
   } catch (error) {
@@ -224,11 +247,13 @@ export const removeCaregiverContactNumber = async (
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           select: { id: true },
         });
-        if (oldest)
+        if (oldest) {
           await tx.caregiverContactNumber.update({
             where: { id: oldest.id },
             data: { isPrimary: true },
           });
+          await syncLinkedSeniors(tx, caregiverId);
+        }
       }
     });
     return { ok: true };

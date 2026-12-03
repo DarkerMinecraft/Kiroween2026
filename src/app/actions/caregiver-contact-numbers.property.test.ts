@@ -112,6 +112,8 @@ vi.mock("@/lib/prisma", () => {
       findUnique: async ({ where }: { where: { userId: string } }) =>
         where.userId === "user-1" ? { id: "cg-1" } : null,
     },
+    // No linked Seniors: family-contact syncing is covered in its own tests.
+    careLink: { findMany: async () => [] },
     // Resolved lazily: the model is defined after this hoisted factory.
     caregiverContactNumber: new Proxy(
       {},

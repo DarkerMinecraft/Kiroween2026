@@ -27,6 +27,7 @@ import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { GENERIC_FAILURE_MESSAGE } from "@/lib/action-messages";
+import { syncCaregiverFamilyContact } from "@/lib/caregiver-family-contact";
 import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
 import {
   createPhoneVerificationForUser,
@@ -649,6 +650,10 @@ export const createSeniorProfile = async (
           seniorId: profile.id,
           active: true,
         },
+      });
+      await syncCaregiverFamilyContact(tx, {
+        caregiverId: careLink.caregiverId,
+        seniorId: profile.id,
       });
       // careLink.caregiverId is a CaregiverProfile id; resolve its user.
       const caregiver = await tx.caregiverProfile.findUnique({
