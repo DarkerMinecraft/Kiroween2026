@@ -4,8 +4,6 @@ import { buildDataExport } from "@/lib/data-export";
 import { prisma } from "@/lib/prisma";
 import { getActualRole } from "@/lib/session-role";
 
-export const dynamic = "force-dynamic";
-
 const EXPORT_LIMIT = 5;
 const EXPORT_WINDOW_MS = 60 * 60 * 1000;
 const NO_STORE = { "Cache-Control": "no-store" } as const;
