@@ -9,7 +9,6 @@ import { prisma } from "@/lib/prisma";
 export interface AccountSummary {
   readonly name: string;
   readonly email: string;
-  readonly username: string | null;
   readonly createdAt: Date;
   readonly emailVerified: boolean;
   readonly phoneVerified: boolean;
@@ -37,7 +36,6 @@ export const loadAccountSummary = async (
     select: {
       name: true,
       email: true,
-      username: true,
       createdAt: true,
       emailVerified: true,
       phoneVerified: true,
@@ -49,7 +47,6 @@ export const loadAccountSummary = async (
   const base = {
     name: user.name,
     email: user.email,
-    username: user.username,
     createdAt: user.createdAt,
     emailVerified: user.emailVerified,
     phoneVerified: user.phoneVerified,

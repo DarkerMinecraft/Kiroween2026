@@ -4,7 +4,6 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ROLES, type Role } from "@/lib/constants";
-import { placeholderEmailFor } from "@/lib/placeholder-email";
 import type { AccountSummary } from "@/lib/settings/account-summary";
 
 // Renders the async server components to static markup with the session,
@@ -70,7 +69,6 @@ const CURRENT = {
 const account = (overrides: Partial<AccountSummary> = {}): AccountSummary => ({
   name: "Fake Person",
   email: "person@example.com",
-  username: null,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   emailVerified: true,
   phoneVerified: true,
@@ -82,8 +80,7 @@ const account = (overrides: Partial<AccountSummary> = {}): AccountSummary => ({
 
 const seniorAccount = (): AccountSummary =>
   account({
-    email: placeholderEmailFor("fake-senior"),
-    username: "fake-senior",
+    email: "fake-senior@example.com",
     linkCount: null,
     verificationPhone: null,
     senior: {

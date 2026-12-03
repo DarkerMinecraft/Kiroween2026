@@ -71,7 +71,7 @@ interface TestAuth {
     password: { verify: (a: { hash: string; password: string }) => Promise<boolean> };
     internalAdapter: {
       findUserByEmail: (email: string, o?: { includeAccounts: boolean }) => Promise<{
-        user: { id: string; username?: string };
+        user: { id: string };
         accounts: { providerId: string; password?: string | null }[];
       } | null>;
     };
@@ -84,7 +84,6 @@ describe("senior created without a session can authenticate", () => {
     const result = await createSeniorProfile({
       name: "Margaret",
       email: "margaret@example.com",
-      username: "margaret_h",
       password: PASSWORD,
     });
     expect(result.ok).toBe(true);
@@ -93,7 +92,6 @@ describe("senior created without a session can authenticate", () => {
     const found = await ctx.internalAdapter.findUserByEmail("margaret@example.com", {
       includeAccounts: true,
     });
-    expect(found?.user.username).toBe("margaret_h");
     const credential = found?.accounts.find((x) => x.providerId === "credential");
     expect(credential?.password).toBeTruthy();
     expect(credential?.password).not.toBe(PASSWORD);
@@ -101,28 +99,4 @@ describe("senior created without a session can authenticate", () => {
     expect(await ctx.password.verify({ hash: credential!.password!, password: "wrong-password-1" })).toBe(false);
   });
 
-  it("signs in by username and by email with the chosen password", async () => {
-    const a = holder.auth as unknown as {
-      api: {
-        signInUsername: (o: { body: { username: string; password: string } }) => Promise<{ user: { id: string } } | null>;
-        signInEmail: (o: { body: { email: string; password: string } }) => Promise<{ user: { id: string } }>;
-      };
-    };
-    const result = await createSeniorProfile({
-      name: "Margaret",
-      email: "margaret@example.com",
-      username: "margaret_h",
-      password: PASSWORD,
-    });
-    expect(result.ok).toBe(true);
-
-    const byUsername = await a.api.signInUsername({
-      body: { username: "margaret_h", password: PASSWORD },
-    });
-    const byEmail = await a.api.signInEmail({
-      body: { email: "margaret@example.com", password: PASSWORD },
-    });
-    expect(byUsername?.user.id).toBeTruthy();
-    expect(byEmail.user.id).toBe(byUsername?.user.id);
-  });
 });

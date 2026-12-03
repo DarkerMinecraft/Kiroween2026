@@ -50,7 +50,6 @@ const GENERIC = "Something went wrong. Please try again.";
 
 const validName = fc.stringMatching(/^[A-Za-z]{3,20}$/);
 const validPassword = fc.stringMatching(/^[A-Za-z0-9]{8,40}$/);
-const validUsername = fc.stringMatching(/^[a-z][a-z0-9_]{3,20}$/);
 const validEmail = fc
   .tuple(fc.stringMatching(/^[a-z]{3,12}$/), fc.stringMatching(/^[a-z]{3,10}$/))
   .map(([local, domain]) => `${local}@${domain}.com`);
@@ -135,32 +134,15 @@ describe("createSeniorProfile validation errors write nothing (Req 3.3)", () => 
     );
   });
 
-  it("taken username returns the typed username error", async () => {
-    await fc.assert(
-      fc.asyncProperty(validName, validUsername, validPassword, async (name, username, password) => {
-        vi.clearAllMocks();
-        prismaMock.user.findUnique.mockResolvedValue({ id: "existing" });
-        const result = await createSeniorProfile({ name, username, password });
-        expect(result).toEqual({
-          ok: false,
-          field: "username",
-          message: "This username is already taken",
-        });
-        expectNoSeniorWrites();
-      }),
-      { numRuns: 25 },
-    );
-  });
-
   it("weak password returns the typed password error", async () => {
     await fc.assert(
       fc.asyncProperty(
         validName,
-        validUsername,
+        validEmail,
         fc.stringMatching(/^[A-Za-z0-9]{0,7}$/),
-        async (name, username, password) => {
+        async (name, email, password) => {
           vi.clearAllMocks();
-          const result = await createSeniorProfile({ name, username, password });
+          const result = await createSeniorProfile({ name, email, password });
           expect(result).toEqual({
             ok: false,
             field: "password",
@@ -179,10 +161,10 @@ describe("createSeniorProfile rolls back the orphan user (Req 3.2, 3.3)", () => 
     await fc.assert(
       fc.asyncProperty(
         validName,
-        validUsername,
+        validEmail,
         validPassword,
         fc.integer({ min: 1, max: 50 }),
-        async (name, username, password, max) => {
+        async (name, email, password, max) => {
           vi.clearAllMocks();
           prismaMock.careLink.count.mockResolvedValue(max);
           prismaMock.$transaction.mockImplementation(
@@ -194,7 +176,7 @@ describe("createSeniorProfile rolls back the orphan user (Req 3.2, 3.3)", () => 
 
           const result = await createSeniorProfile({
             name,
-            username,
+            email,
             password,
             careLink: { caregiverId: "cg_1", maxActiveLinks: max },
           });
@@ -217,14 +199,14 @@ describe("createSeniorProfile rolls back the orphan user (Req 3.2, 3.3)", () => 
 
   it("deletes the new user when profile creation fails", async () => {
     await fc.assert(
-      fc.asyncProperty(validName, validUsername, validPassword, async (name, username, password) => {
+      fc.asyncProperty(validName, validEmail, validPassword, async (name, email, password) => {
         vi.clearAllMocks();
         prismaMock.user.findUnique.mockResolvedValue(null);
         prismaMock.user.delete.mockResolvedValue({});
         ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_new" });
         prismaMock.seniorProfile.create.mockRejectedValue(new Error("db down"));
 
-        const result = await createSeniorProfile({ name, username, password });
+        const result = await createSeniorProfile({ name, email, password });
 
         expect(result).toEqual({ ok: false, field: "form", message: GENERIC });
         expect(prismaMock.user.delete).toHaveBeenCalledWith({
@@ -237,7 +219,7 @@ describe("createSeniorProfile rolls back the orphan user (Req 3.2, 3.3)", () => 
 
   it("deletes the new user when the care-link write fails", async () => {
     await fc.assert(
-      fc.asyncProperty(validName, validUsername, validPassword, async (name, username, password) => {
+      fc.asyncProperty(validName, validEmail, validPassword, async (name, email, password) => {
         vi.clearAllMocks();
         prismaMock.user.findUnique.mockResolvedValue(null);
         prismaMock.user.delete.mockResolvedValue({});
@@ -251,7 +233,7 @@ describe("createSeniorProfile rolls back the orphan user (Req 3.2, 3.3)", () => 
 
         const result = await createSeniorProfile({
           name,
-          username,
+          email,
           password,
           careLink: { caregiverId: "cg_1", maxActiveLinks: 50 },
         });

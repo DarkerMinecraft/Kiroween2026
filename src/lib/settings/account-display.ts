@@ -13,13 +13,6 @@ const REQUEST_SUBJECTS: Readonly<Record<PrivacyRequestType, string>> = {
   appeal: "Appeal of a refused privacy request",
 };
 
-/**
- * The identifier to show for sign-in: the username when the email is the
- * reserved placeholder of a username-only Senior (Req 2.2), else the email.
- */
-export const signInIdentifier = (email: string, username: string | null): string =>
-  isPlaceholderEmail(email) ? (username ?? "") : email;
-
 /** Email shown on the page, or null when it is a placeholder (Req 2.2). */
 export const visibleEmail = (email: string): string | null =>
   isPlaceholderEmail(email) ? null : email;

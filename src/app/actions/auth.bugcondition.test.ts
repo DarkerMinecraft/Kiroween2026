@@ -72,16 +72,13 @@ describe("sign-up landing with a stale hint (Req 1.1, 1.4)", () => {
     expect(cookieStore.values.get("scs_role")).toBe("caregiver");
   });
 });
-
-describe("username-only Senior (Req 1.7)", () => {
-  it("createSeniorProfile succeeds with a username and no email", async () => {
+describe("Senior sign-in identity", () => {
+  it("createSeniorProfile requires an email (usernames are gone)", async () => {
     const result = await createSeniorProfile({
       username: "margaret_h",
       password: "a-good-password",
       name: "Margaret H",
     } as unknown as Parameters<typeof createSeniorProfile>[0]);
-
-    // Unfixed: { ok: false, field: "email", message: "Email is required" }
-    expect(result).toEqual({ ok: true, profileId: "sen_1" });
+    expect(result).toMatchObject({ ok: false, field: "email" });
   });
 });

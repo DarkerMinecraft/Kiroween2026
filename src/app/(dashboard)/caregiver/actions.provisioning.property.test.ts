@@ -91,7 +91,7 @@ import { provisionProtectionNumber, releaseProtectionNumber } from "@/app/action
 
 const RUNS = { numRuns: 100 };
 const idArb = fc.stringMatching(/^[a-z0-9]{3,20}$/);
-const addInput = { name: "Test Senior", password: "fake-password", personalNumber: "+15550100" };
+const addInput = { name: "Test Senior", email: "senior@example.com", password: "fake-password", personalNumber: "+15550100" };
 
 const expectNoProtectionNumberOrSignalwireAccess = () => {
   expect(m.pnFindUnique).not.toHaveBeenCalled();

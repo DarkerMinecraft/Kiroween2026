@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { signIn } from "@/lib/auth-client";
-import { classifyIdentifier } from "@/lib/sign-in-identifier";
 import { registerAccount, resolvePostAuthPath } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { MabelMark } from "@/components/landing/site-nav";
@@ -68,11 +67,7 @@ const LoginForm = () => {
 
   const handleSignIn = async () => {
     setLoading(true);
-    const identifier = classifyIdentifier(email);
-    const { error } =
-      identifier.kind === "email"
-        ? await signIn.email({ email: identifier.value, password })
-        : await signIn.username({ username: identifier.value.toLowerCase(), password });
+    const { error } = await signIn.email({ email: email.trim(), password });
     if (error) {
       setLoading(false);
       toast.error(error.message ?? "Sign in failed");
@@ -187,16 +182,16 @@ const LoginForm = () => {
           </div>
         )}
         <div className="space-y-2">
-          <Label htmlFor="email">{isSignUp ? "Email" : "Email or username"}</Label>
+          <Label htmlFor="email">Email</Label>
           <Input
             id="email"
-            type={isSignUp ? "email" : "text"}
-            autoComplete={isSignUp ? "email" : "username"}
+            type="email"
+            autoComplete="email"
             autoCapitalize="none"
             className={inputClass}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder={isSignUp ? "ada@example.com" : "ada@example.com or margaret_h"}
+            placeholder="ada@example.com"
           />
         </div>
         <div className="space-y-2">

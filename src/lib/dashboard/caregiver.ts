@@ -23,7 +23,6 @@ import {
   type SubscriptionState,
 } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
-import { isPlaceholderEmail } from "@/lib/placeholder-email";
 import { loadEscalationTarget } from "@/lib/escalation";
 import { isUsablePersonalNumber } from "@/lib/inbound-routing";
 import {
@@ -43,9 +42,6 @@ import {
 import { deriveSeniorStatus } from "@/lib/dashboard/senior-status";
 import type { SeniorStatus } from "@/lib/constants";
 
-/** What to show for a Senior: the username when the email is a placeholder. */
-const contactFor = (email: string, username: string | null | undefined): string =>
-  isPlaceholderEmail(email) && username ? username : email;
 
 /** Default Family_Plan monthly price in cents. */
 export const DEFAULT_FAMILY_PRICE_CENTS = 1499;
@@ -76,7 +72,7 @@ export interface LinkedSenior {
   readonly id: string;
   /** The Senior's display name, or `null` when the account has none. */
   readonly name: string | null;
-  /** The Senior's email, or the username when the email is a placeholder. */
+  /** The Senior's email. */
   readonly contact: string;
 }
 
@@ -255,7 +251,7 @@ export const loadLinkedSeniors = async (
       senior: {
         select: {
           id: true,
-          user: { select: { name: true, email: true, username: true } },
+          user: { select: { name: true, email: true } },
         },
       },
     },
@@ -264,7 +260,7 @@ export const loadLinkedSeniors = async (
   return links.map((link) => ({
     id: link.senior.id,
     name: link.senior.user.name ?? null,
-    contact: contactFor(link.senior.user.email, link.senior.user.username),
+    contact: link.senior.user.email,
   }));
 };
 
@@ -315,7 +311,7 @@ export const loadSeniorDetail = async (
     where: { id: seniorId },
     select: {
       id: true,
-      user: { select: { name: true, email: true, username: true } },
+      user: { select: { name: true, email: true } },
       personalNumber: true,
       protectionNumber: {
         select: {
@@ -411,7 +407,7 @@ export const loadSeniorDetail = async (
     senior: {
       id: senior.id,
       name: senior.user.name ?? null,
-      contact: contactFor(senior.user.email, senior.user.username),
+      contact: senior.user.email,
     },
     maskedPersonalNumber: personalNumber ? maskPhoneNumber(personalNumber) : null,
     personalNumberUsable: isUsablePersonalNumber(personalNumber),

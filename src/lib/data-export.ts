@@ -10,7 +10,7 @@ export interface DataExport {
   readonly legalVersion: string;
   readonly profile: {
     readonly name: string;
-    readonly emailOrUsername: string;
+    readonly email: string;
     readonly role: Role;
     readonly createdAt: string;
     readonly emailVerified: boolean;
@@ -89,7 +89,6 @@ export const buildDataExport = async (userId: string, role: Role): Promise<DataE
     select: {
       name: true,
       email: true,
-      username: true,
       createdAt: true,
       emailVerified: true,
       phoneVerified: true,
@@ -107,7 +106,7 @@ export const buildDataExport = async (userId: string, role: Role): Promise<DataE
     legalVersion: LEGAL_LAST_UPDATED,
     profile: {
       name: user.name,
-      emailOrUsername: user.username ?? user.email,
+      email: user.email,
       role,
       createdAt: user.createdAt.toISOString(),
       emailVerified: user.emailVerified,

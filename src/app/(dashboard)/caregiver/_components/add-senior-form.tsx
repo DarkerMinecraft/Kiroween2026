@@ -21,7 +21,6 @@ export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
   const { run, isPending, failure } = useDashboardAction();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [personalNumber, setPersonalNumber] = useState("");
 
@@ -33,15 +32,13 @@ export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
     run(
       () => addSenior({
           name,
-          email: email.trim() || undefined,
-          username: username.trim() || undefined,
+          email: email.trim(),
           password: submittedPassword,
           personalNumber,
         }),
       (result) => {
         setName("");
         setEmail("");
-        setUsername("");
         setPersonalNumber("");
         onAdded?.();
         if (result.seniorId) router.push(`/caregiver?senior=${result.seniorId}`);
@@ -72,23 +69,12 @@ export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="off"
+          required
         />
         <ActionError failure={failure} field="email" />
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="add-senior-username">Username</Label>
-        <Input
-          id="add-senior-username"
-          className={INPUT}
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          autoComplete="off"
-          autoCapitalize="none"
-        />
-        <ActionError failure={failure} field="username" />
-      </div>
       <p className="text-sm text-muted-foreground sm:col-span-2">
-        Enter an email, a username, or both. A username lets your senior sign in without an email.
+        Your senior signs in with this email and password. We send a verification link to the email and a code by text to the personal number.
       </p>
       <div className="space-y-2">
         <Label htmlFor="add-senior-password">Password</Label>
@@ -120,7 +106,7 @@ export const AddSeniorForm = ({ onAdded }: { onAdded?: () => void }) => {
       <div className="space-y-2 sm:col-span-2">
         <ActionError
           failure={failure}
-          exclude={["name", "email", "username", "password", "personalNumber"]}
+          exclude={["name", "email", "password", "personalNumber"]}
         />
         <Button
           type="submit"

@@ -44,7 +44,7 @@ vi.mock("@/app/actions/blocked-numbers", () => ({ addBlockedNumber: vi.fn(), rem
 
 import { addSenior } from "./actions";
 
-const input = { name: "Test Senior", password: "fake-password", personalNumber: "+15550100" };
+const input = { name: "Test Senior", email: "senior@example.com", password: "fake-password", personalNumber: "+15550100" };
 
 describe("addSenior automatic provisioning", () => {
   beforeEach(() => {

@@ -3,33 +3,18 @@ import { placeholderEmailFor } from "@/lib/placeholder-email";
 import {
   buildPrivacyMailto,
   formatDateUtc,
-  signInIdentifier,
   visibleEmail,
 } from "./account-display";
 
 // All values are fake.
 
 describe("visibleEmail", () => {
-  it("hides the reserved placeholder email of a username-only Senior", () => {
+  it("hides the reserved placeholder email of a legacy username-only Senior", () => {
     expect(visibleEmail(placeholderEmailFor("fake-senior"))).toBeNull();
   });
 
   it("returns a real email unchanged", () => {
     expect(visibleEmail("person@example.com")).toBe("person@example.com");
-  });
-});
-
-describe("signInIdentifier", () => {
-  it("uses the username for a placeholder email", () => {
-    expect(signInIdentifier(placeholderEmailFor("fake-senior"), "fake-senior")).toBe("fake-senior");
-  });
-
-  it("falls back to an empty string when a placeholder has no username", () => {
-    expect(signInIdentifier(placeholderEmailFor("x"), null)).toBe("");
-  });
-
-  it("uses the email for a real address", () => {
-    expect(signInIdentifier("person@example.com", "ignored")).toBe("person@example.com");
   });
 });
 

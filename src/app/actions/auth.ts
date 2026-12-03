@@ -35,8 +35,7 @@ import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { ACCEPTANCE_DOCUMENT_SET } from "@/lib/legal-version";
 import { logError } from "@/lib/log-redaction";
 import { dashboardPathForRole } from "@/lib/role-routing";
-import { isPlaceholderEmail, placeholderEmailFor } from "@/lib/placeholder-email";
-import { normalizeUsername, usernameProblem } from "@/lib/username";
+import { isPlaceholderEmail } from "@/lib/placeholder-email";
 import {
   clearRoleHint,
   getActualRole,
@@ -102,10 +101,8 @@ export interface RegisterAccountInput extends RegisterCaregiverInput {
 
 /** Input to Caregiver-initiated Senior account creation. */
 export interface CreateSeniorProfileInput {
-  /** Optional when `username` is given; a placeholder email is used instead. */
-  readonly email?: string;
-  /** Optional when `email` is given. Lowercased, 3 to 30 chars, `[a-z0-9_.]`. */
-  readonly username?: string;
+  /** The Senior's sign-in email. A verification link is sent to it. */
+  readonly email: string;
   readonly password: string;
   readonly name: string;
   /** Already-normalized E.164 Personal_Number stored on the SeniorProfile. */
@@ -265,24 +262,6 @@ const emailAlreadyRegistered = async (
   }
 };
 
-/** Case-insensitive username lookup (usernames are stored lowercased). */
-const usernameAlreadyTaken = async (
-  normalizedUsername: string,
-): Promise<
-  | { ok: true; exists: boolean }
-  | { ok: false; field: string; message: string }
-> => {
-  try {
-    const existing = await prisma.user.findUnique({
-      where: { username: normalizedUsername },
-      select: { id: true },
-    });
-    return { ok: true, exists: existing !== null };
-  } catch {
-    return { ok: false, field: "form", message: GENERIC_FAILURE_MESSAGE };
-  }
-};
-
 /**
  * Creates the Better Auth account for a validated, non-duplicate registration.
  * Returns the new user id, or a typed failure when account creation fails.
@@ -298,14 +277,10 @@ const createAccount = async (
   name: string,
   email: string,
   password: string,
-  username?: string,
 ): Promise<{ ok: true; userId: string } | { ok: false; message: string }> => {
   try {
     const result = await auth.api.signUpEmail({
-      body:
-        username === undefined
-          ? { name, email, password }
-          : { name, email, password, username },
+      body: { name, email, password },
     });
     return { ok: true, userId: result.user.id };
   } catch (error) {
@@ -331,27 +306,19 @@ const createAccount = async (
 /** Detects a database unique-constraint failure and which field it hit. */
 const uniqueViolation = (
   error: unknown,
-): { field: "email" | "username"; message: string } | null => {
+): { field: "email"; message: string } | null => {
   if (typeof error !== "object" || error === null) return null;
-  const { code, meta, message } = error as {
-    code?: unknown;
-    meta?: { target?: unknown };
-    message?: unknown;
-  };
+  const { code } = error as { code?: unknown };
   if (code !== "P2002") return null;
-  const haystack = `${JSON.stringify(meta?.target ?? "")} ${String(message ?? "")}`;
-  return /username/i.test(haystack)
-    ? { field: "username", message: "This username is already taken" }
-    : { field: "email", message: "This email is already registered" };
+  return { field: "email", message: "This email is already registered" };
 };
 
 /**
  * Creates the Better Auth user and credential account WITHOUT creating a
  * session or emitting a `Set-Cookie`. Used only by `createSeniorProfile`, so a
  * Caregiver adding a Senior keeps their own session. It goes through Better
- * Auth's internal adapter (the same calls `signUpEmail` makes) so the username
- * plugin's database hook and the password hash format stay identical, which
- * lets the Senior sign in normally later.
+ * Auth's internal adapter (the same calls `signUpEmail` makes) so the password
+ * hash format stays identical, which lets the Senior sign in normally later.
  *
  * Error handling matches {@link createAccount}: failures become a typed
  * `{ ok: false, message }`, never an exception, and never echo the password.
@@ -360,7 +327,7 @@ const createAccountWithoutSession = async (
   name: string,
   email: string,
   password: string,
-  username?: string,
+  phoneE164?: string,
 ): Promise<
   | { ok: true; userId: string }
   | { ok: false; message: string; field?: string }
@@ -374,7 +341,9 @@ const createAccountWithoutSession = async (
         email,
         name,
         emailVerified: false,
-        ...(username === undefined ? {} : { username }),
+        ...(phoneE164 === undefined
+          ? {}
+          : { verificationPhoneNumber: phoneE164, phoneVerified: false }),
       },
       { method: "email-password" },
     );
@@ -429,7 +398,7 @@ export const registerAccount = async (
     return { ok: false, field: validated.field, message: validated.message };
   const { name, email, password } = validated.value;
 
-  // The placeholder domain is reserved for username-only Seniors.
+  // The placeholder domain is reserved for legacy username-only Seniors.
   if (isPlaceholderEmail(email))
     return {
       ok: false,
@@ -534,6 +503,26 @@ export const registerCaregiver = async (
 ): Promise<ActionResult> => registerAccount({ ...input, role: "caregiver" });
 
 /**
+ * Best effort: emails the Senior a verification link and texts a code to the
+ * Personal_Number. The account is kept if a send fails; the Senior can resend
+ * from /verify after signing in.
+ */
+const sendSeniorVerifications = async (
+  userId: string,
+  name: string,
+  email: string,
+  phoneE164: string | undefined,
+): Promise<void> => {
+  try {
+    await issueEmailVerification({ id: userId, name, email });
+    if (phoneE164 !== undefined)
+      await createPhoneVerificationForUser(userId, phoneE164);
+  } catch {
+    logError("[senior-setup] sending verification messages failed");
+  }
+};
+
+/**
  * Creates a Senior account during Caregiver-initiated setup: the same
  * validation and duplicate-email rules as caregiver registration, then exactly
  * one `SeniorProfile` for the new account (Req 1.4).
@@ -547,18 +536,8 @@ export const registerCaregiver = async (
 export const createSeniorProfile = async (
   input: CreateSeniorProfileInput,
 ): Promise<SeniorProfileResult> => {
-  const typedEmail = input.email?.trim() ?? "";
-  const username =
-    input.username === undefined || input.username.trim() === ""
-      ? undefined
-      : normalizeUsername(input.username);
-
-  if (username !== undefined) {
-    const problem = usernameProblem(username);
-    if (problem) return { ok: false, field: "username", message: problem };
-  }
-  // A typed address may not claim the reserved placeholder namespace.
-  if (typedEmail !== "" && isPlaceholderEmail(typedEmail))
+  // A Senior signs in with an email, so it is required and must be real.
+  if (isPlaceholderEmail(input.email ?? ""))
     return {
       ok: false,
       field: "email",
@@ -568,39 +547,34 @@ export const createSeniorProfile = async (
   const validated = validateInput({
     name: input.name,
     password: input.password,
-    email:
-      typedEmail !== ""
-        ? typedEmail
-        : username !== undefined
-          ? placeholderEmailFor(username)
-          : "",
+    email: input.email ?? "",
   });
   if (!validated.ok)
     return { ok: false, field: validated.field, message: validated.message };
   const { name, email, password } = validated.value;
 
-  if (typedEmail !== "") {
-    const duplicate = await emailAlreadyRegistered(email);
-    if (!duplicate.ok)
-      return { ok: false, field: duplicate.field, message: duplicate.message };
-    if (duplicate.exists)
-      return {
-        ok: false,
-        field: "email",
-        message: "This email is already registered",
-      };
-  }
+  const duplicate = await emailAlreadyRegistered(email);
+  if (!duplicate.ok)
+    return { ok: false, field: duplicate.field, message: duplicate.message };
+  if (duplicate.exists)
+    return {
+      ok: false,
+      field: "email",
+      message: "This email is already registered",
+    };
 
-  if (username !== undefined) {
-    const taken = await usernameAlreadyTaken(username);
-    if (!taken.ok)
-      return { ok: false, field: taken.field, message: taken.message };
-    if (taken.exists)
+  // The Personal_Number doubles as the Senior's verification phone. It is
+  // stored in E.164 form; an unusable value fails before any write.
+  let phoneE164: string | undefined;
+  if (input.personalNumber !== undefined) {
+    const normalized = normalizeToE164(input.personalNumber, defaultRegion());
+    if (!normalized.ok)
       return {
         ok: false,
-        field: "username",
-        message: "This username is already taken",
+        field: "personalNumber",
+        message: "Enter a valid phone number",
       };
+    phoneE164 = normalized.e164;
   }
 
   // No session: a Caregiver adding a Senior must keep their own session.
@@ -608,7 +582,7 @@ export const createSeniorProfile = async (
     name,
     email,
     password,
-    username,
+    phoneE164,
   );
   if (!account.ok)
     return {
@@ -645,6 +619,7 @@ export const createSeniorProfile = async (
         });
         return created;
       });
+      await sendSeniorVerifications(account.userId, name, email, phoneE164);
       return { ok: true, profileId: profile.id };
     }
 
@@ -678,6 +653,7 @@ export const createSeniorProfile = async (
       });
       return profile.id;
     });
+    await sendSeniorVerifications(account.userId, name, email, phoneE164);
     return { ok: true, profileId };
   } catch (error) {
     if (error instanceof Error && error.message === CARE_LINK_CAP_EXCEEDED) {

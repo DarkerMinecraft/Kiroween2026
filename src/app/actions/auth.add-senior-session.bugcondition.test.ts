@@ -63,11 +63,17 @@ vi.mock("@/lib/verification-service", () => ({
   createPhoneVerificationForUser: vi.fn(async () => ({ ok: true, pending: true })),
 }));
 
+import {
+  createPhoneVerificationForUser,
+  issueEmailVerification,
+} from "@/lib/verification-service";
 import { createSeniorProfile } from "./auth";
 
 const validDetails = fc.record({
   name: fc.stringMatching(/^[A-Za-z]{3,20}$/),
-  username: fc.stringMatching(/^[a-z][a-z0-9_]{3,20}$/),
+  email: fc
+    .tuple(fc.stringMatching(/^[a-z]{3,12}$/), fc.stringMatching(/^[a-z]{3,10}$/))
+    .map(([local, domain]) => `${local}@${domain}.com`),
   password: fc.stringMatching(/^[A-Za-z0-9]{8,40}$/),
 });
 
@@ -121,5 +127,31 @@ describe("createSeniorProfile does not hijack the caregiver session", () => {
       }),
       { numRuns: 25 },
     );
+  });
+});
+describe("Senior verification", () => {
+  it("emails a verification link and texts a code to the personal number", async () => {
+    vi.mocked(issueEmailVerification).mockClear();
+    vi.mocked(createPhoneVerificationForUser).mockClear();
+    const result = await createSeniorProfile({
+      name: "Margaret",
+      email: "margaret@example.com",
+      password: "a-good-password",
+      personalNumber: "(415) 555-0123",
+    });
+    expect(result.ok).toBe(true);
+    expect(ctxMock.internalAdapter.createUser).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        verificationPhoneNumber: "+14155550123",
+        phoneVerified: false,
+      }),
+      expect.anything(),
+    );
+    expect(issueEmailVerification).toHaveBeenCalledWith({
+      id: expect.any(String),
+      name: "Margaret",
+      email: "margaret@example.com",
+    });
+    expect(createPhoneVerificationForUser).toHaveBeenCalledWith(expect.any(String), "+14155550123");
   });
 });

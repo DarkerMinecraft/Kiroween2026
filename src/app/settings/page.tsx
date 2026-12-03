@@ -29,7 +29,6 @@ import {
   buildPrivacyMailto,
   currentTimeMs,
   formatDateUtc,
-  signInIdentifier,
   visibleEmail,
   type PrivacyRequestType,
 } from "@/lib/settings/account-display";
@@ -119,15 +118,12 @@ const AccountSection = ({
   cardClass: string;
 }) => {
   const email = visibleEmail(account.email);
-  const identifier = signInIdentifier(account.email, account.username);
   return (
     <Section id="settings-account" title="Account" className={cardClass}>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">
         <Fact label="Name" value={account.name} />
         <Fact label="Role" value={<span className="capitalize">{role}</span>} />
-        {account.username ? <Fact label="Username" value={account.username} /> : null}
         {email ? <Fact label="Email" value={email} /> : null}
-        {!email && !account.username ? <Fact label="Sign-in" value={identifier} /> : null}
         <Fact label="Account created" value={formatDateUtc(account.createdAt)} />
         {email ? <Fact label="Email status" value={verification(account.emailVerified)} /> : null}
         {account.verificationPhone ? (
@@ -218,7 +214,7 @@ const LegalSection = ({
   linked: Awaited<ReturnType<typeof getLinkedSeniorsConsent>>;
   cardClass: string;
 }) => {
-  const identifier = signInIdentifier(account.email, account.username);
+  const identifier = account.email;
   const updated = formatLegalDate(LEGAL_LAST_UPDATED);
   return (
     <Section id="settings-legal" title="Legal and consent" className={cardClass}>

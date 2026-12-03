@@ -52,6 +52,10 @@ const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/verification-service", () => ({
+  issueEmailVerification: vi.fn(async () => ({ ok: true })),
+  createPhoneVerificationForUser: vi.fn(async () => ({ ok: true, pending: true })),
+}));
 
 // Imported after the mocks are registered so the module picks up the mocks.
 import { createSeniorProfile } from "./care-links";

@@ -95,7 +95,7 @@ describe("loadLinkedSeniors", () => {
     );
   });
 
-  it("shows the username, never the placeholder email, for a username-only Senior", async () => {
+  it("shows the email as the contact for a Senior", async () => {
     caregiverProfile.findUnique.mockResolvedValue({ id: CAREGIVER_PROFILE_ID });
     careLink.findMany.mockResolvedValue([
       {
@@ -103,15 +103,14 @@ describe("loadLinkedSeniors", () => {
           id: SENIOR_ID,
           user: {
             name: "Margaret",
-            email: "margaret_h@senior.mabel.invalid",
-            username: "margaret_h",
+            email: "margaret@example.com",
           },
         },
       },
     ]);
     const result = await loadLinkedSeniors(CAREGIVER_USER_ID);
     expect(result).toEqual([
-      { id: SENIOR_ID, name: "Margaret", contact: "margaret_h" },
+      { id: SENIOR_ID, name: "Margaret", contact: "margaret@example.com" },
     ]);
   });
 

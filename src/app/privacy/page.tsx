@@ -72,7 +72,7 @@ const PrivacyPage = () => (
         We never see or store your full card number.
       </LegalP>
       <LegalP>
-        <strong>Seniors.</strong> Name or display name, username, the personal phone number calls
+        <strong>Seniors.</strong> Name or display name, email, the personal phone number calls
         are connected to, the {LEGAL_PRODUCT_NAME} protection number we assign, display
         preferences, the record of the senior&rsquo;s consent to call screening and its date, and
         the numbers on the senior&rsquo;s saved-contact and blocked lists, including any names the
