@@ -70,6 +70,8 @@ const makeSubscriptionEvent = (
     subscriptionId?: string;
     status?: string;
     quantity?: number;
+    cancelAtPeriodEnd?: boolean;
+    periodEnd?: number;
   } = {},
 ) =>
   ({
@@ -79,10 +81,12 @@ const makeSubscriptionEvent = (
       object: {
         id: overrides.subscriptionId ?? "sub_123",
         status: overrides.status ?? "active",
+        cancel_at_period_end: overrides.cancelAtPeriodEnd ?? false,
         items: {
           data: [
             {
               id: "si_1",
+              ...(overrides.periodEnd === undefined ? {} : { current_period_end: overrides.periodEnd }),
               ...(overrides.quantity === undefined ? {} : { quantity: overrides.quantity }),
             },
           ],
@@ -149,7 +153,7 @@ describe("POST /api/billing/webhook", () => {
     // Subscription row updated with the mapped state (past_due -> past_due).
     expect(prismaMock.subscription.update).toHaveBeenCalledWith({
       where: { id: "subrow_1" },
-      data: { state: "past_due" },
+      data: { state: "past_due", cancelAtPeriodEnd: false },
     });
 
     // Forwarding re-gated: valid consent + non-active subscription -> inactive.
@@ -188,11 +192,75 @@ describe("POST /api/billing/webhook", () => {
     expect(response.status).toBe(200);
     expect(prismaMock.subscription.update).toHaveBeenCalledWith({
       where: { id: "subrow_2" },
-      data: { state: "active" },
+      data: { state: "active", cancelAtPeriodEnd: false },
     });
     expect(prismaMock.seniorProfile.update).toHaveBeenCalledWith({
       where: { id: "sen_2" },
       data: { forwardingActive: true },
+    });
+  });
+
+  it("stores cancelAtPeriodEnd and periodEndAt from the first subscription item (Req 9.4)", async () => {
+    const event = makeSubscriptionEvent({
+      id: "evt_cancel",
+      subscriptionId: "sub_fam",
+      status: "active",
+      cancelAtPeriodEnd: true,
+      periodEnd: 1_800_000_000,
+    });
+    constructEventMock.mockReturnValue(event);
+    prismaMock.subscription.findUnique.mockResolvedValue({
+      id: "subrow_4",
+      seniorId: "sen_4",
+      partnerId: null,
+    });
+    prismaMock.seniorProfile.findUnique.mockResolvedValue({
+      consent: { withdrawn: false },
+      subscription: { state: "active" },
+    });
+
+    const response = await POST(makeRequest(JSON.stringify(event)));
+
+    expect(response.status).toBe(200);
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith({
+      where: { id: "subrow_4" },
+      data: {
+        state: "active",
+        cancelAtPeriodEnd: true,
+        periodEndAt: new Date(1_800_000_000 * 1000),
+      },
+    });
+  });
+
+  it("customer.subscription.deleted sets canceled and re-gates forwarding off (Req 9.5)", async () => {
+    const event = makeSubscriptionEvent({
+      id: "evt_deleted",
+      type: "customer.subscription.deleted",
+      subscriptionId: "sub_fam",
+      status: "active",
+      cancelAtPeriodEnd: true,
+    });
+    constructEventMock.mockReturnValue(event);
+    prismaMock.subscription.findUnique.mockResolvedValue({
+      id: "subrow_5",
+      seniorId: "sen_5",
+      partnerId: null,
+    });
+    prismaMock.seniorProfile.findUnique.mockResolvedValue({
+      consent: { withdrawn: false },
+      subscription: { state: "canceled" },
+    });
+
+    const response = await POST(makeRequest(JSON.stringify(event)));
+
+    expect(response.status).toBe(200);
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith({
+      where: { id: "subrow_5" },
+      data: { state: "canceled", cancelAtPeriodEnd: false },
+    });
+    expect(prismaMock.seniorProfile.update).toHaveBeenCalledWith({
+      where: { id: "sen_5" },
+      data: { forwardingActive: false },
     });
   });
 

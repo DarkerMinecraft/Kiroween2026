@@ -33,6 +33,9 @@ model User {
   phoneVerifications   PhoneVerification[]
   verificationSendLogs VerificationSendLog[]
 
+  acceptanceRecords                 AcceptanceRecord[] @relation("AcceptanceRecords")
+  acceptanceRecordsAcceptedOnBehalf AcceptanceRecord[] @relation("AcceptanceRecordsOnBehalf")
+
   @@index([verificationPhoneNumber])
   @@map("user")
 }
@@ -40,13 +43,13 @@ model User {
 // A Prelude phone verification. Stores only Prelude's id, its status and timestamps,
 // never the code. status: "pending" | "verified" | "superseded" | "exhausted" | "expired".
 model PhoneVerification {
-  id                  String   @id @default(cuid())
-  userId              String
-  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  preludeVerificationId String @unique
-  status              String
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  id                    String   @id @default(cuid())
+  userId                String
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preludeVerificationId String   @unique
+  status                String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   @@index([userId, status])
   @@map("phone_verification")
@@ -378,6 +381,8 @@ model Subscription {
   state                String // SUBSCRIPTION_STATES (mirrors Stripe)
   monthlyPriceCents    Int? // Family_Plan price snapshot
   quantity             Int? // Partner per-member billed quantity (>= 0)
+  cancelAtPeriodEnd    Boolean         @default(false)
+  periodEndAt          DateTime?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
@@ -452,4 +457,50 @@ model SeniorPreferences {
   updatedAt         DateTime      @updatedAt
 
   @@map("senior_preferences")
+}
+
+// One row per acceptance of a Legal_Version. Append-only: a new Legal_Version
+// produces a new row rather than updating an old one.
+model AcceptanceRecord {
+  id                       String   @id @default(cuid())
+  userId                   String
+  user                     User     @relation("AcceptanceRecords", fields: [userId], references: [id], onDelete: Cascade)
+  legalVersion             String // LEGAL_LAST_UPDATED value at acceptance time
+  documentSet              String   @default("terms_and_privacy")
+  acceptedAt               DateTime
+  // Set when a Caregiver accepted on a Senior's behalf at Senior creation.
+  acceptedOnBehalfByUserId String?
+  acceptedOnBehalfBy       User?    @relation("AcceptanceRecordsOnBehalf", fields: [acceptedOnBehalfByUserId], references: [id], onDelete: SetNull)
+  createdAt                DateTime @default(now())
+
+  @@unique([userId, legalVersion])
+  @@index([userId, acceptedAt(sort: Desc)])
+  @@map("acceptance_record")
+}
+
+// A sensitive settings action scoped to the acting user. Stores no secrets.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  // No foreign key: the account_deleted event must outlive the deleted User row.
+  userId     String
+  action     String // AuditAction values
+  occurredAt DateTime @default(now())
+
+  @@index([userId, action, occurredAt])
+  @@map("audit_event")
+}
+
+// Billing history kept after Account_Deletion for tax/accounting law. No name,
+// email or phone number is ever stored here, and there is deliberately no
+// foreign key so the row outlives the deleted account.
+model BillingRetentionRecord {
+  id                    String    @id @default(cuid())
+  stripeCustomerId      String
+  stripeSubscriptionId  String
+  plan                  String // "family" | "partner"
+  amountCentsSnapshot   Int?
+  subscriptionStartedAt DateTime?
+  retainedAt            DateTime  @default(now())
+
+  @@map("billing_retention_record")
 }

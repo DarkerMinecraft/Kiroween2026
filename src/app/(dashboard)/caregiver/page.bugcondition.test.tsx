@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+﻿import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Bug condition exploration (task 1): opening /caregiver must never grant a
 // role. A role-less account must not receive a CaregiverProfile on render.
@@ -14,6 +14,7 @@ const { prismaMock, authMock } = vi.hoisted(() => ({
   authMock: { api: { getSession: vi.fn(), signOut: vi.fn() } },
 }));
 
+vi.mock("@/components/dashboard/acceptance-banner", () => ({ AcceptanceBanner: () => null }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
   cookies: async () => ({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }),

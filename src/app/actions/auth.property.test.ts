@@ -52,6 +52,7 @@ const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
       create: vi.fn(),
       findUnique: vi.fn(),
     },
+    acceptanceRecord: { create: vi.fn() },
     partnerProfile: {
       findUnique: vi.fn(),
     },

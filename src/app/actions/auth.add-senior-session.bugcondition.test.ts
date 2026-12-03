@@ -45,6 +45,7 @@ const { authMock, ctxMock, prismaMock, cookieStore, sessions } = vi.hoisted(() =
     },
     caregiverProfile: { create: vi.fn() },
     seniorProfile: { create: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     session: { create: vi.fn() },
     $transaction: vi.fn(),
   };

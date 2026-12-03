@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+﻿import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PROVISIONING_STATES, ROLES, SENIOR_STATUSES } from "@/lib/constants";
@@ -16,6 +16,7 @@ const loadSeniorDetail = vi.fn();
 const countAvailableSeats = vi.fn();
 const confirmCheckoutSession = vi.fn();
 
+vi.mock("@/components/dashboard/acceptance-banner", () => ({ AcceptanceBanner: () => null }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {

@@ -16,6 +16,7 @@ const { authMock, ctxMock, prismaMock, cookieStore } = vi.hoisted(() => ({
     user: { findUnique: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn(), findUnique: vi.fn() },
     seniorProfile: { create: vi.fn(), findUnique: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     partnerProfile: { findUnique: vi.fn() },
     careLink: { count: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
@@ -50,6 +51,7 @@ beforeEach(() => {
   prismaMock.user.findUnique.mockResolvedValue(null);
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
   authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_sen" } });
   ctxMock.password.hash.mockResolvedValue("hashed");
   ctxMock.internalAdapter.linkAccount.mockResolvedValue({});

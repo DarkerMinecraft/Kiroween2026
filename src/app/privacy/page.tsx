@@ -1,4 +1,5 @@
 ﻿import type { Metadata } from "next";
+import Link from "next/link";
 import {
   LegalDocument,
   LegalList,
@@ -7,6 +8,7 @@ import {
   LegalSection,
 } from "@/components/legal/legal-document";
 import {
+  LEGAL_BILLING_RETENTION_YEARS,
   LEGAL_COMPANY_ADDRESS,
   LEGAL_COMPANY_NAME,
   LEGAL_DEFAULT_RETENTION_DAYS,
@@ -87,6 +89,19 @@ const PrivacyPage = () => (
         steps create records of when a code was sent and whether it was confirmed. We do not store
         the codes. We also keep server logs for security and debugging. We strip phone numbers and
         secrets from them.
+      </LegalP>
+      <LegalP>
+        <strong>Acceptance records.</strong> When you register, accept an updated version, or a
+        caregiver creates a senior account for you, we store a record of which version of the
+        Terms and this Privacy Policy was accepted, the date and time (UTC), and whether a
+        caregiver accepted on the senior&rsquo;s behalf. Earlier records are kept when a new one
+        is added.
+      </LegalP>
+      <LegalP>
+        We also keep a short audit log of sensitive settings actions (accepting terms,
+        withdrawing consent, downloading data, scheduling a cancellation and deleting an
+        account). It holds your account id, the action, the time and the result, and no full phone
+        numbers or secrets.
       </LegalP>
       <LegalP>
         We do not intentionally collect sensitive data such as health information. A call summary
@@ -213,7 +228,15 @@ const PrivacyPage = () => (
           to close it, we delete or anonymize it within {LEGAL_REQUEST_RESPONSE_DAYS} days.
         </li>
         <li>
-          <strong>Billing records:</strong> as long as tax and accounting law requires.
+          <strong>Billing records:</strong> when an account is deleted, we keep only the Stripe
+          customer and subscription identifiers, plan, amounts and dates, with no name, email
+          address or phone number attached, for {LEGAL_BILLING_RETENTION_YEARS} years, which is
+          what tax and accounting law requires. They are then deleted.
+        </li>
+        <li>
+          <strong>Audit log and acceptance records:</strong> acceptance records are kept while the
+          account is open and deleted with it. When an account is deleted, the audit log keeps
+          only the deleted account id and the time.
         </li>
         <li>
           <strong>Sessions and verification logs:</strong> sessions expire on their own, and
@@ -247,7 +270,15 @@ const PrivacyPage = () => (
         <li>Not be treated worse for using these rights.</li>
       </LegalList>
       <LegalP>
-        To use a right, email <LegalMail address={LEGAL_PRIVACY_EMAIL} />. We will confirm your
+        Once you are signed in, the Settings page (<Link href="/settings" className="text-navy underline underline-offset-4">/settings</Link>)
+        lets you do three of these yourself. You can download your data as a JSON file, withdraw
+        a senior&rsquo;s consent to call screening, and delete your account. Deleting an account
+        is permanent and asks you to type DELETE and re-enter your password. Settings also shows
+        which version of these documents you accepted.
+      </LegalP>
+      <LegalP>
+        For anything else, such as correction, human review or an appeal, email{" "}
+        <LegalMail address={LEGAL_PRIVACY_EMAIL} />. We will confirm your
         identity, which may mean matching details you give us to your account or to the phone
         number involved. Callers can ask about their own number. We answer within{" "}
         {LEGAL_REQUEST_RESPONSE_DAYS} days, and tell you if the law lets us extend that for a

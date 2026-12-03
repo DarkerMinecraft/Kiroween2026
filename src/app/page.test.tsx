@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from "react";
+﻿import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,10 +80,10 @@ const gatherCtaProps = (node: ReactNode, found: CtaProps[] = []): CtaProps[] => 
 
 /** Collects the `dashboardPath` prop of each landing section that receives one. */
 const collectCtaProps = async (): Promise<CtaProps[]> =>
-  gatherCtaProps((await Home()) as ReactElement);
+  gatherCtaProps((await Home({ searchParams: Promise.resolve({}) })) as ReactElement);
 
 const renderPageMarkup = async (): Promise<string> =>
-  renderToStaticMarkup((await Home()) as ReactElement);
+  renderToStaticMarkup((await Home({ searchParams: Promise.resolve({}) })) as ReactElement);
 
 const countOccurrences = (haystack: string, needle: string): number =>
   haystack.split(needle).length - 1;
@@ -123,13 +123,13 @@ describe("Home page unit tests", () => {
   it("resolves the session once and resolves the role only when signed in", async () => {
     // Validates: Requirement 7.5
     arrange({ kind: "role", role: ROLES.senior }, "user-1");
-    await Home();
+    await Home({ searchParams: Promise.resolve({}) });
     expect(getSession).toHaveBeenCalledTimes(1);
     expect(resolveRole).toHaveBeenCalledTimes(1);
     expect(resolveRole).toHaveBeenCalledWith("user-1");
 
     arrange({ kind: "signed-out" }, "user-1");
-    await Home();
+    await Home({ searchParams: Promise.resolve({}) });
     expect(getSession).toHaveBeenCalledTimes(1);
     expect(resolveRole).not.toHaveBeenCalled();
   });

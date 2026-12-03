@@ -2,8 +2,9 @@ import { redirect } from "next/navigation";
 import type { Role } from "@/lib/constants";
 import { getActualRole } from "@/lib/session-role";
 import { checkVerificationGate } from "@/lib/verification-gate";
+import { GENERIC_FAILURE_MESSAGE } from "@/lib/action-messages";
 
-export const GATE_ERROR_MESSAGE = "Something went wrong. Please try again.";
+export const GATE_ERROR_MESSAGE = GENERIC_FAILURE_MESSAGE;
 
 /**
  * Dashboard guard. The role comes from the database, never the hint cookie.
@@ -26,6 +27,23 @@ export const requireRole = async (
   const gate = await checkVerificationGate(state.userId, state.role);
   if (gate.status === "unverified") redirect("/verify");
   if (gate.status === "error") throw new Error(GATE_ERROR_MESSAGE);
+
+  return { userId: state.userId, role: state.role };
+};
+
+/**
+ * Guard for pages open to any signed-in user with a role (e.g. `/settings`).
+ * Signed out goes to sign-in and returns to `/settings`; no role goes to
+ * `/post-auth`. No verification gate is applied.
+ */
+export const requireAnyRole = async (): Promise<{
+  userId: string;
+  role: Role;
+}> => {
+  const state = await getActualRole();
+
+  if (state.status === "signed_out") redirect("/login?from=/settings");
+  if (state.status === "no_role") redirect("/post-auth");
 
   return { userId: state.userId, role: state.role };
 };

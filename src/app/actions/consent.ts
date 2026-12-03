@@ -14,11 +14,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import {
-  isForwardingActive,
-  type SubscriptionStateInput,
-} from "@/lib/screening";
-import { SUBSCRIPTION_STATES } from "@/lib/constants";
+import { regateSeniorForwarding } from "@/lib/screening";
 
 /** Input to {@link submitConsent}. */
 export interface SubmitConsentInput {
@@ -82,50 +78,6 @@ export type WithdrawConsentResult = WithdrawConsentSuccess | ActionFailure;
  */
 const toUtcSecondPrecision = (instant: Date): Date =>
   new Date(Math.floor(instant.getTime() / 1000) * 1000);
-
-/**
- * Narrows a stored Subscription `state` string to the gate's accepted input,
- * treating any absent or unrecognized value as "no active subscription".
- */
-const toSubscriptionStateInput = (
-  state: string | null | undefined,
-): SubscriptionStateInput => {
-  const known = Object.values(SUBSCRIPTION_STATES) as readonly string[];
-  return state && known.includes(state)
-    ? (state as SubscriptionStateInput)
-    : null;
-};
-
-/**
- * Recomputes the forwarding gate for a Senior from its current Consent_Record
- * and Subscription, materializes the result onto `SeniorProfile.forwardingActive`,
- * and returns it. Forwarding stays inactive without an active Subscription even
- * when consent is valid (Req 3.3, 12.5, 12.6).
- */
-const recomputeForwardingActive = async (seniorId: string): Promise<boolean> => {
-  const senior = await prisma.seniorProfile.findUnique({
-    where: { id: seniorId },
-    include: { consent: true, subscription: true },
-  });
-
-  if (!senior) return false;
-
-  const hasValidConsent = Boolean(
-    senior.consent && !senior.consent.withdrawn,
-  );
-
-  const forwardingActive = isForwardingActive({
-    hasValidConsent,
-    subscriptionState: toSubscriptionStateInput(senior.subscription?.state),
-  });
-
-  await prisma.seniorProfile.update({
-    where: { id: seniorId },
-    data: { forwardingActive },
-  });
-
-  return forwardingActive;
-};
 
 /**
  * Captures a Senior's consent to call forwarding (Req 3.1, 3.2, 3.3, 3.4).
@@ -194,7 +146,7 @@ export const submitConsent = async (
     update: { protectionNumber, consentedAt, withdrawn: false },
   });
 
-  const forwardingActive = await recomputeForwardingActive(seniorId);
+  const forwardingActive = await regateSeniorForwarding(seniorId);
 
   return {
     ok: true,
@@ -241,7 +193,7 @@ export const withdrawConsent = async (
     data: { withdrawn: true },
   });
 
-  await recomputeForwardingActive(seniorId);
+  await regateSeniorForwarding(seniorId);
 
   return {
     ok: true,

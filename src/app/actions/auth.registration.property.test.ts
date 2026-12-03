@@ -14,6 +14,7 @@ const { authMock, prismaMock, sendEmailMock, preludeMock, rateLimitMock } = vi.h
     $transaction: vi.fn(),
     caregiverProfile: { create: vi.fn(), findUnique: vi.fn() },
     seniorProfile: { create: vi.fn(), findUnique: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     partnerProfile: { create: vi.fn(), findUnique: vi.fn() },
     verification: { deleteMany: vi.fn(), create: vi.fn() },
     phoneVerification: { updateMany: vi.fn(), upsert: vi.fn() },

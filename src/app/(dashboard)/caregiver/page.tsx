@@ -32,6 +32,8 @@ import { confirmCheckoutSession } from "@/lib/checkout";
 import { PROVISIONING_STATES, ROLES, SENIOR_STATUSES, type SubscriptionState } from "@/lib/constants";
 import { requireRole } from "@/lib/require-role";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
+import { SettingsLink } from "@/components/dashboard/settings-link";
+import { AcceptanceBanner } from "@/components/dashboard/acceptance-banner";
 import {
   loadLinkedSeniors,
   loadLinkedSeniorStatuses,
@@ -520,10 +522,12 @@ const CaregiverDashboardPage = async (
                 defaultOpen={notice === "paid"}
               />
             ) : null}
+            <SettingsLink />
             <SignOutButton />
           </div>
         </header>
         <div className="mb-7 space-y-5 empty:hidden">
+          <AcceptanceBanner />
           <CheckoutBanner notice={notice} />
         </div>
 

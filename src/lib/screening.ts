@@ -106,6 +106,63 @@ export const isForwardingActive = (seniorState: SeniorForwardingState): boolean 
     (seniorState.subscriptionState === SUBSCRIPTION_STATES.trial &&
       isTrialForwardingEnabled()));
 
+/**
+ * The slice of a Prisma client (or transaction client) the re-gate helper uses.
+ * Declared structurally so both `prisma` and a `$transaction` client fit.
+ */
+export interface ForwardingRegateClient {
+  seniorProfile: {
+    findUnique: (args: {
+      where: { id: string };
+      select: {
+        consent: { select: { withdrawn: true } };
+        subscription: { select: { state: true } };
+      };
+    }) => PromiseLike<{
+      consent: { withdrawn: boolean } | null;
+      subscription: { state: string } | null;
+    } | null>;
+    update: (args: {
+      where: { id: string };
+      data: { forwardingActive: boolean };
+    }) => PromiseLike<unknown>;
+  };
+}
+
+/**
+ * Re-derives forwarding for one Senior through {@link isForwardingActive} and
+ * materializes it onto `SeniorProfile.forwardingActive`. Pass a transaction
+ * client to commit the write with the caller's transaction; otherwise the shared
+ * `prisma` client is used (loaded lazily so this module stays free of IO at
+ * import time). Returns the new value, or `false` without writing when the
+ * Senior does not exist.
+ */
+export const regateSeniorForwarding = async (
+  seniorId: string,
+  client?: ForwardingRegateClient,
+): Promise<boolean> => {
+  const db: ForwardingRegateClient =
+    client ?? ((await import("./prisma")).prisma as unknown as ForwardingRegateClient);
+  const senior = await db.seniorProfile.findUnique({
+    where: { id: seniorId },
+    select: {
+      consent: { select: { withdrawn: true } },
+      subscription: { select: { state: true } },
+    },
+  });
+  if (!senior) return false;
+
+  const forwardingActive = isForwardingActive({
+    hasValidConsent: senior.consent !== null && !senior.consent.withdrawn,
+    subscriptionState: (senior.subscription?.state ?? null) as SubscriptionStateInput,
+  });
+  await db.seniorProfile.update({
+    where: { id: seniorId },
+    data: { forwardingActive },
+  });
+  return forwardingActive;
+};
+
 /** True only when `TRIAL_FORWARDING` is exactly the string "true". */
 export const isTrialForwardingEnabled = (): boolean =>
   process.env.TRIAL_FORWARDING === "true";

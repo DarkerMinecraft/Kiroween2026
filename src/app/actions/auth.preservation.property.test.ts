@@ -25,6 +25,7 @@ const { authMock, ctxMock, prismaMock } = vi.hoisted(() => ({
     caregiverProfile: { create: vi.fn() },
     partnerProfile: { create: vi.fn() },
     seniorProfile: { create: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     careLink: { count: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
   },

@@ -10,7 +10,7 @@
  *
  * Billing goes through the Stripe wrapper in `src/lib/stripe.ts`
  * ({@link ensureBillingAccount}, {@link createFamilySubscription},
- * {@link cancelSubscription}); any {@link BillingError} is caught and surfaced
+ * {@link scheduleCancelAtPeriodEnd}); any {@link BillingError} is caught and surfaced
  * as a typed failure result, leaving prior Subscription state unchanged (Req
  * 12.11). Forwarding is re-gated through the single
  * {@link isForwardingActive} predicate and materialized onto
@@ -21,15 +21,17 @@
  * rules); interfaces are preferred over type aliases.
  */
 
+import { recordAuditEvent } from "@/lib/audit";
 import { assertCareLink, AuthorizationError } from "@/lib/authz";
+import { sendCancellationEmail } from "@/lib/cancellation-email";
 import { SUBSCRIPTION_STATES, type SubscriptionState } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
-import { isForwardingActive } from "@/lib/screening";
+import { regateSeniorForwarding } from "@/lib/screening";
 import {
   BillingError,
-  cancelSubscription,
   createFamilySubscription,
   ensureBillingAccount,
+  scheduleCancelAtPeriodEnd,
 } from "@/lib/stripe";
 
 /** Input for {@link subscribeFamilyPlan} and {@link cancelFamilyPlan}. */
@@ -91,43 +93,6 @@ const resolveFamilyPriceCents = (): number | null => {
   if (!raw) return null;
   const parsed = Number.parseInt(raw, 10);
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
-};
-
-/**
- * Re-derives forwarding for a Senior through the single forwarding gate and
- * materializes the result onto `SeniorProfile.forwardingActive` (Req 12.5,
- * 12.6, 12.9).
- *
- * Reads the Senior's current consent validity and Subscription state, applies
- * {@link isForwardingActive}, and writes the boolean. Called after every
- * subscription state change so the materialized flag never drifts from the
- * gate.
- */
-const regateForwarding = async (seniorId: string): Promise<void> => {
-  const senior = await prisma.seniorProfile.findUnique({
-    where: { id: seniorId },
-    select: {
-      consent: { select: { withdrawn: true } },
-      subscription: { select: { state: true } },
-    },
-  });
-
-  if (!senior) return;
-
-  const hasValidConsent = senior.consent !== null && !senior.consent.withdrawn;
-  const subscriptionState = (senior.subscription?.state ?? null) as
-    | SubscriptionState
-    | null;
-
-  const active = isForwardingActive({
-    hasValidConsent,
-    subscriptionState,
-  });
-
-  await prisma.seniorProfile.update({
-    where: { id: seniorId },
-    data: { forwardingActive: active },
-  });
 };
 
 /**
@@ -238,7 +203,7 @@ export const subscribeFamilyPlan = async (
       },
     });
 
-    await regateForwarding(seniorId);
+    await regateSeniorForwarding(seniorId);
 
     return { ok: true };
   } catch (error) {
@@ -254,12 +219,14 @@ export const subscribeFamilyPlan = async (
 };
 
 /**
- * Cancels a linked Senior's Family_Plan Subscription (Req 12.9).
+ * Schedules cancellation of a linked Senior's Family_Plan Subscription at the
+ * end of the current period (Req 9.14, same flow as `cancelMySubscription`).
  *
- * Enforces {@link assertCareLink}, requests cancellation through Stripe, writes
- * the mapped state onto the Subscription row, and re-gates forwarding (now
- * inactive). On a {@link BillingError} the Subscription row is left unchanged
- * and the failure is reported (Req 12.11).
+ * Enforces {@link assertCareLink}, then schedules the cancel in Stripe and
+ * writes only `cancelAtPeriodEnd`/`periodEndAt`. State and forwarding are left
+ * to the webhook at Period_End. On a {@link BillingError} the row is left
+ * unchanged and the failure is reported (Req 12.11). Immediate cancellation
+ * (`cancelSubscription`) is reserved for account deletion.
  */
 export const cancelFamilyPlan = async (
   input: FamilyPlanInput,
@@ -281,7 +248,7 @@ export const cancelFamilyPlan = async (
 
   const existing = await prisma.subscription.findUnique({
     where: { seniorId },
-    select: { stripeSubscriptionId: true },
+    select: { stripeSubscriptionId: true, state: true, cancelAtPeriodEnd: true },
   });
   if (!existing) {
     return {
@@ -291,15 +258,28 @@ export const cancelFamilyPlan = async (
     };
   }
 
-  try {
-    const canceled = await cancelSubscription(existing.stripeSubscriptionId);
+  // Already canceled or already scheduled: a safe no-op with no Stripe call
+  // (Req 9.8, 9.9).
+  if (existing.state === SUBSCRIPTION_STATES.canceled || existing.cancelAtPeriodEnd) {
+    return { ok: true };
+  }
 
+  try {
+    const { periodEnd } = await scheduleCancelAtPeriodEnd(existing.stripeSubscriptionId);
+
+    // Only the display fields are written; `state` and forwarding stay as they
+    // are until the webhook reports the end of the period (Req 9.4).
     await prisma.subscription.update({
       where: { seniorId },
-      data: { state: canceled.state },
+      data: { cancelAtPeriodEnd: true, periodEndAt: periodEnd },
     });
 
-    await regateForwarding(seniorId);
+    await recordAuditEvent(caregiverUserId, "subscription_cancel_scheduled");
+
+    const caregiver = await resolveCaregiver(caregiverUserId);
+    if (caregiver?.user.email) {
+      await sendCancellationEmail(caregiver.user.email, periodEnd);
+    }
 
     return { ok: true };
   } catch (error) {

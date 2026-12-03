@@ -9,6 +9,7 @@ const { authMock, prismaMock } = vi.hoisted(() => ({
     user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn() },
     seniorProfile: { create: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     partnerProfile: { create: vi.fn() },
     $transaction: vi.fn(),
   },
@@ -25,6 +26,7 @@ vi.mock("next/headers", () => ({
   cookies: async () => ({ set: vi.fn(), delete: vi.fn() }),
 }));
 
+import { LEGAL_LAST_UPDATED } from "@/lib/legal";
 import { registerAccount } from "./auth";
 
 const base = {
@@ -126,5 +128,26 @@ describe("registerAccount caregiver", () => {
     expect(result).toEqual({ ok: true });
     expect(prismaMock.caregiverProfile.create).toHaveBeenCalledOnce();
     expect(prismaMock.partnerProfile.create).not.toHaveBeenCalled();
+  });
+
+  it("records acceptance of the live Legal_Version in the profile transaction", async () => {
+    await registerAccount({ ...base, role: "caregiver" });
+
+    expect(prismaMock.acceptanceRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: "u_1",
+        legalVersion: LEGAL_LAST_UPDATED,
+        documentSet: "terms_and_privacy",
+      }),
+    });
+  });
+
+  it("rolls back with the generic message when the acceptance write fails", async () => {
+    prismaMock.acceptanceRecord.create.mockRejectedValue(new Error("db down"));
+
+    const result = await registerAccount({ ...base, role: "caregiver" });
+
+    expect(result).toMatchObject({ ok: false, field: "form" });
+    expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "u_1" } });
   });
 });

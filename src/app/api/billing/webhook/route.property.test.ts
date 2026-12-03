@@ -322,7 +322,11 @@ describe("Property 6: webhook processing is idempotent by event id", () => {
           expect(store.processed.size).toBe(1);
 
           // Resulting state reflects the real status mapper + forwarding gate.
-          const mappedState = expectedStateFor(status);
+          // A `customer.subscription.deleted` event is always canceled (Req 9.5).
+          const mappedState =
+            eventType === "customer.subscription.deleted"
+              ? SUBSCRIPTION_STATES.canceled
+              : expectedStateFor(status);
           const expectedForwarding =
             hasValidConsent && mappedState === SUBSCRIPTION_STATES.active;
           expect(afterFirst.subscriptionState).toBe(mappedState);

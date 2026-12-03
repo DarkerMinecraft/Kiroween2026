@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SUBSCRIPTION_STATES } from "@/lib/constants";
 
@@ -22,7 +22,7 @@ const { stripeMock, authzMock, prismaMock } = vi.hoisted(() => {
   const stripeMock = {
     ensureBillingAccount: vi.fn(),
     createFamilySubscription: vi.fn(),
-    cancelSubscription: vi.fn(),
+    scheduleCancelAtPeriodEnd: vi.fn(),
   };
 
   const authzMock = {
@@ -53,7 +53,7 @@ vi.mock("@/lib/stripe", async (importOriginal) => {
     clampQuantity: actual.clampQuantity,
     ensureBillingAccount: stripeMock.ensureBillingAccount,
     createFamilySubscription: stripeMock.createFamilySubscription,
-    cancelSubscription: stripeMock.cancelSubscription,
+    scheduleCancelAtPeriodEnd: stripeMock.scheduleCancelAtPeriodEnd,
   };
 });
 
@@ -67,6 +67,13 @@ vi.mock("@/lib/authz", async (importOriginal) => {
 });
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+
+const { auditMock, emailMock } = vi.hoisted(() => ({
+  auditMock: { recordAuditEvent: vi.fn() },
+  emailMock: { sendCancellationEmail: vi.fn() },
+}));
+vi.mock("@/lib/audit", () => auditMock);
+vi.mock("@/lib/cancellation-email", () => emailMock);
 
 // Imported after the mocks are registered so the module picks up the mocks.
 import { BillingError } from "@/lib/stripe";
@@ -242,25 +249,52 @@ describe("cancelFamilyPlan", () => {
       code: "not_authorized",
       message: expect.any(String),
     });
-    expect(stripeMock.cancelSubscription).not.toHaveBeenCalled();
+    expect(stripeMock.scheduleCancelAtPeriodEnd).not.toHaveBeenCalled();
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
     expect(prismaMock.seniorProfile.update).not.toHaveBeenCalled();
   });
 
-  it("cancels, updates state, and re-gates forwarding inactive on success", async () => {
+  it("schedules the cancel at period end without changing state or forwarding (Req 9.14)", async () => {
+    const periodEnd = new Date("2027-01-15T00:00:00Z");
     authzMock.assertCareLink.mockResolvedValue(undefined);
     prismaMock.subscription.findUnique.mockResolvedValue({
       stripeSubscriptionId: "sub_fam",
+      state: SUBSCRIPTION_STATES.active,
+      cancelAtPeriodEnd: false,
     });
-    stripeMock.cancelSubscription.mockResolvedValue({
+    stripeMock.scheduleCancelAtPeriodEnd.mockResolvedValue({
       stripeSubscriptionId: "sub_fam",
-      state: SUBSCRIPTION_STATES.canceled,
+      state: SUBSCRIPTION_STATES.active,
+      periodEnd,
     });
     prismaMock.subscription.update.mockResolvedValue({});
-    // After cancellation the Senior's subscription is no longer active.
-    prismaMock.seniorProfile.findUnique.mockResolvedValue({
-      consent: { withdrawn: false },
-      subscription: { state: SUBSCRIPTION_STATES.canceled },
+
+    const result = await cancelFamilyPlan({
+      caregiverUserId: CAREGIVER_USER_ID,
+      seniorId: SENIOR_ID,
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(stripeMock.scheduleCancelAtPeriodEnd).toHaveBeenCalledWith("sub_fam");
+    expect(prismaMock.subscription.update).toHaveBeenCalledWith({
+      where: { seniorId: SENIOR_ID },
+      data: { cancelAtPeriodEnd: true, periodEndAt: periodEnd },
+    });
+    expect(auditMock.recordAuditEvent).toHaveBeenCalledWith(
+      CAREGIVER_USER_ID,
+      "subscription_cancel_scheduled",
+    );
+    expect(emailMock.sendCancellationEmail).toHaveBeenCalledWith("cg@example.com", periodEnd);
+    // Forwarding stays active until the webhook reports the period end.
+    expect(prismaMock.seniorProfile.update).not.toHaveBeenCalled();
+  });
+
+  it("is a no-op with no Stripe call when the cancel is already scheduled (Req 9.9)", async () => {
+    authzMock.assertCareLink.mockResolvedValue(undefined);
+    prismaMock.subscription.findUnique.mockResolvedValue({
+      stripeSubscriptionId: "sub_fam",
+      state: SUBSCRIPTION_STATES.active,
+      cancelAtPeriodEnd: true,
     });
 
     const result = await cancelFamilyPlan({
@@ -269,25 +303,18 @@ describe("cancelFamilyPlan", () => {
     });
 
     expect(result).toEqual({ ok: true });
-    expect(stripeMock.cancelSubscription).toHaveBeenCalledWith("sub_fam");
-    expect(prismaMock.subscription.update).toHaveBeenCalledWith({
-      where: { seniorId: SENIOR_ID },
-      data: { state: SUBSCRIPTION_STATES.canceled },
-    });
-    // Forwarding re-gated: canceled subscription -> forwarding inactive.
-    expect(prismaMock.seniorProfile.update).toHaveBeenCalledWith({
-      where: { id: SENIOR_ID },
-      data: { forwardingActive: false },
-    });
+    expect(stripeMock.scheduleCancelAtPeriodEnd).not.toHaveBeenCalled();
+    expect(prismaMock.subscription.update).not.toHaveBeenCalled();
   });
-
   it("reports billing_failed and retains prior state when Stripe raises a BillingError (Req 12.11)", async () => {
     authzMock.assertCareLink.mockResolvedValue(undefined);
     prismaMock.subscription.findUnique.mockResolvedValue({
       stripeSubscriptionId: "sub_fam",
+      state: SUBSCRIPTION_STATES.active,
+      cancelAtPeriodEnd: false,
     });
-    stripeMock.cancelSubscription.mockRejectedValue(
-      new BillingError("cancelSubscription", "network down"),
+    stripeMock.scheduleCancelAtPeriodEnd.mockRejectedValue(
+      new BillingError("scheduleCancelAtPeriodEnd", "network down"),
     );
 
     const result = await cancelFamilyPlan({

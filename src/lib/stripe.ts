@@ -483,3 +483,102 @@ export const paidSessionFrom = (session: Stripe.Checkout.Session): PaidCheckoutS
     seniorId: session.metadata?.seniorId || null,
   };
 };
+
+/**
+ * Schedules a subscription to cancel at the end of the current billing period
+ * (Req 9.3). Service continues until the returned `periodEnd`.
+ *
+ * The period end is read from the first subscription item, where this Stripe
+ * API version exposes `current_period_end`. Throws a {@link BillingError} on
+ * failure or when the response carries no period end.
+ */
+export const scheduleCancelAtPeriodEnd = async (
+  subscriptionId: string,
+): Promise<SubscriptionRef & { periodEnd: Date }> => {
+  const operation = "scheduleCancelAtPeriodEnd";
+  const stripe = resolveClient(operation);
+
+  const subscription = await callStripe(operation, () =>
+    stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: true }),
+  );
+
+  const periodEndSeconds = subscription.items.data[0]?.current_period_end;
+  if (typeof periodEndSeconds !== "number") {
+    throw new BillingError(
+      operation,
+      `Subscription ${subscriptionId} did not report a current period end`,
+    );
+  }
+
+  return {
+    stripeSubscriptionId: subscription.id,
+    state: subscriptionStateFromStripe(subscription.status),
+    quantity: quantityFromSubscription(subscription),
+    periodEnd: new Date(periodEndSeconds * 1000),
+  };
+};
+
+/**
+ * Clears a scheduled end-of-period cancellation so the subscription renews
+ * normally (Req 10.2). Throws a {@link BillingError} on failure.
+ */
+export const resumeScheduledCancellation = async (
+  subscriptionId: string,
+): Promise<SubscriptionRef> => {
+  const operation = "resumeScheduledCancellation";
+  const stripe = resolveClient(operation);
+
+  const subscription = await callStripe(operation, () =>
+    stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false }),
+  );
+
+  return {
+    stripeSubscriptionId: subscription.id,
+    state: subscriptionStateFromStripe(subscription.status),
+    quantity: quantityFromSubscription(subscription),
+  };
+};
+
+/**
+ * Reads a subscription's current period end from Stripe (Req 8.3, 8.8).
+ * Returns `null` when Stripe reports no period end. Throws a
+ * {@link BillingError} on failure.
+ */
+export const retrieveSubscriptionPeriodEnd = async (
+  subscriptionId: string,
+): Promise<Date | null> => {
+  const operation = "retrieveSubscriptionPeriodEnd";
+  const stripe = resolveClient(operation);
+
+  const subscription = await callStripe(operation, () =>
+    stripe.subscriptions.retrieve(subscriptionId),
+  );
+
+  const seconds = subscription.items.data[0]?.current_period_end;
+  return typeof seconds === "number" ? new Date(seconds * 1000) : null;
+};
+
+/**
+ * Creates a Stripe-hosted billing portal session where a customer manages
+ * payment methods and invoices (Req 11.2, 11.3). Throws a {@link BillingError}
+ * on failure or when Stripe returns no URL.
+ */
+export const createBillingPortalSession = async (
+  stripeCustomerId: string,
+  returnUrl: string,
+): Promise<{ url: string }> => {
+  const operation = "createBillingPortalSession";
+  const stripe = resolveClient(operation);
+
+  const session = await callStripe(operation, () =>
+    stripe.billingPortal.sessions.create({
+      customer: stripeCustomerId,
+      return_url: returnUrl,
+    }),
+  );
+
+  if (!session.url) {
+    throw new BillingError(operation, "Stripe did not return a billing portal URL");
+  }
+  return { url: session.url };
+};

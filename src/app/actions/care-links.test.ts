@@ -43,6 +43,7 @@ const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
     },
     // `$transaction(fn)` runs the callback with the same mock client, so the
     // in-transaction re-count and insert hit the shared `careLink` mocks.
+    acceptanceRecord: { create: vi.fn() },
     $transaction: vi.fn(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock)),
   };
 

@@ -10,9 +10,9 @@
  * success-page redirect and the `checkout.session.completed` webhook can both
  * call it for the same session without creating two seats.
  */
-import { SUBSCRIPTION_STATES, type SubscriptionState } from "@/lib/constants";
+import { SUBSCRIPTION_STATES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
-import { isForwardingActive } from "@/lib/screening";
+import { regateSeniorForwarding } from "@/lib/screening";
 import type { PaidCheckoutSession } from "@/lib/stripe";
 
 /** Result of recording a paid Checkout session. */
@@ -25,23 +25,6 @@ const priceSnapshotCents = (): number | null => {
   const raw = process.env.STRIPE_FAMILY_PRICE_CENTS?.trim();
   if (!raw || !/^\d+$/.test(raw)) return null;
   return Number.parseInt(raw, 10);
-};
-
-/** Re-derives and stores `SeniorProfile.forwardingActive` for one Senior. */
-const regateForwarding = async (seniorId: string): Promise<void> => {
-  const senior = await prisma.seniorProfile.findUnique({
-    where: { id: seniorId },
-    select: {
-      consent: { select: { withdrawn: true } },
-      subscription: { select: { state: true } },
-    },
-  });
-  if (!senior) return;
-  const forwardingActive = isForwardingActive({
-    hasValidConsent: senior.consent !== null && !senior.consent.withdrawn,
-    subscriptionState: (senior.subscription?.state ?? null) as SubscriptionState | null,
-  });
-  await prisma.seniorProfile.update({ where: { id: seniorId }, data: { forwardingActive } });
 };
 
 /**
@@ -95,7 +78,7 @@ export const recordPaidCheckout = async (
         monthlyPriceCents: priceSnapshotCents(),
       },
     });
-    await regateForwarding(paid.seniorId);
+    await regateSeniorForwarding(paid.seniorId);
     return { ok: true, outcome: "senior_subscribed" };
   }
 
@@ -153,6 +136,6 @@ export const assignSeatToSenior = async (seatId: string, seniorId: string): Prom
     data: { seniorId },
   });
   if (count === 0) return false;
-  await regateForwarding(seniorId);
+  await regateSeniorForwarding(seniorId);
   return true;
 };

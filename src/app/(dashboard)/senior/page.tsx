@@ -7,6 +7,8 @@ import {
 import { FORWARDING_STATES, ROLES } from "@/lib/constants";
 import { requireRole } from "@/lib/require-role";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
+import { SettingsLink } from "@/components/dashboard/settings-link";
+import { AcceptanceBanner } from "@/components/dashboard/acceptance-banner";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -228,8 +230,13 @@ const SeniorDashboardPage = async () => {
           <h1 className="font-heading text-[1.5em] font-semibold break-words">
             {preferences.displayName ? `Hello, ${preferences.displayName}` : "Hello"}
           </h1>
-          <SignOutButton />
+          <div className="flex flex-wrap items-center gap-3">
+            <SettingsLink />
+            <SignOutButton />
+          </div>
         </header>
+
+        <AcceptanceBanner />
 
         {protection.escalationTarget && <CallCaregiverButton />}
 

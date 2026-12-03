@@ -25,11 +25,14 @@ import { z } from "zod";
 import { APIError } from "better-auth/api";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { GENERIC_FAILURE_MESSAGE } from "@/lib/action-messages";
 import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
 import {
   createPhoneVerificationForUser,
   issueEmailVerification,
 } from "@/lib/verification-service";
+import { LEGAL_LAST_UPDATED } from "@/lib/legal";
+import { ACCEPTANCE_DOCUMENT_SET } from "@/lib/legal-version";
 import { logError } from "@/lib/log-redaction";
 import { dashboardPathForRole } from "@/lib/role-routing";
 import { isPlaceholderEmail, placeholderEmailFor } from "@/lib/placeholder-email";
@@ -107,6 +110,11 @@ export interface CreateSeniorProfileInput {
   readonly name: string;
   /** Already-normalized E.164 Personal_Number stored on the SeniorProfile. */
   readonly personalNumber?: string;
+  /**
+   * The Caregiver's user id, recorded as `acceptedOnBehalfByUserId` on the
+   * Senior's AcceptanceRecord. Used as-is when no `careLink` is given.
+   */
+  readonly caregiverUserId?: string;
   /**
    * When set, an active Care_Link to this Caregiver is created in the same
    * transaction as the SeniorProfile, subject to the `maxActiveLinks` cap.
@@ -228,12 +236,6 @@ const validateInput = (
   };
 };
 
-/**
- * A generic, user-safe message for infrastructure/internal failures. It carries
- * no exception internals and never echoes the submitted credentials, so it is
- * safe to surface directly to the user (Req 2.4).
- */
-const GENERIC_FAILURE_MESSAGE = "Something went wrong. Please try again.";
 
 /**
  * Checks whether an account already exists for `normalizedEmail`. Emails are
@@ -496,6 +498,14 @@ export const registerAccount = async (
           },
         });
       }
+      await tx.acceptanceRecord.create({
+        data: {
+          userId: account.userId,
+          legalVersion: LEGAL_LAST_UPDATED,
+          documentSet: ACCEPTANCE_DOCUMENT_SET,
+          acceptedAt: new Date(),
+        },
+      });
     });
   } catch {
     // Roll back the orphaned account so no User is left without a role row,
@@ -614,10 +624,26 @@ export const createSeniorProfile = async (
       : { userId: account.userId, personalNumber };
 
   try {
+    // A Caregiver creating the Senior accepts on the Senior's behalf; the
+    // acceptance record commits with the profile (Req 3.2, 3.9).
+    const acceptanceFor = (onBehalfBy: string | undefined) => ({
+      userId: account.userId,
+      legalVersion: LEGAL_LAST_UPDATED,
+      documentSet: ACCEPTANCE_DOCUMENT_SET,
+      acceptedAt: new Date(),
+      ...(onBehalfBy === undefined ? {} : { acceptedOnBehalfByUserId: onBehalfBy }),
+    });
+
     if (!careLink) {
-      const profile = await prisma.seniorProfile.create({
-        data: profileData,
-        select: { id: true },
+      const profile = await prisma.$transaction(async (tx) => {
+        const created = await tx.seniorProfile.create({
+          data: profileData,
+          select: { id: true },
+        });
+        await tx.acceptanceRecord.create({
+          data: acceptanceFor(input.caregiverUserId),
+        });
+        return created;
       });
       return { ok: true, profileId: profile.id };
     }
@@ -641,6 +667,14 @@ export const createSeniorProfile = async (
           seniorId: profile.id,
           active: true,
         },
+      });
+      // careLink.caregiverId is a CaregiverProfile id; resolve its user.
+      const caregiver = await tx.caregiverProfile.findUnique({
+        where: { id: careLink.caregiverId },
+        select: { userId: true },
+      });
+      await tx.acceptanceRecord.create({
+        data: acceptanceFor(caregiver?.userId ?? input.caregiverUserId),
       });
       return profile.id;
     });

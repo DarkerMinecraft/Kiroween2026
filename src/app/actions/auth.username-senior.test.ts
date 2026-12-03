@@ -14,6 +14,7 @@ const { authMock, ctxMock, prismaMock } = vi.hoisted(() => ({
     user: { findUnique: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn() },
     seniorProfile: { create: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     partnerProfile: { create: vi.fn() },
     careLink: { count: vi.fn(), create: vi.fn() },
     $transaction: vi.fn(),
@@ -36,6 +37,7 @@ beforeEach(() => {
   prismaMock.user.findUnique.mockResolvedValue(null);
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
+  prismaMock.$transaction.mockImplementation(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock));
   authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_1" } });
   ctxMock.password.hash.mockResolvedValue("hashed");
   ctxMock.internalAdapter.linkAccount.mockResolvedValue({});
@@ -91,7 +93,7 @@ describe("createSeniorProfile with only a username", () => {
     expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
   });
 
-  it.each(["ab", "x".repeat(31), "has space", "with@at", "Üser_name"])(
+  it.each(["ab", "x".repeat(31), "has space", "with@at", "Ãœser_name"])(
     "rejects malformed username %j with field 'username' and no rows",
     async (username) => {
       const result = await createSeniorProfile({ ...base, username });

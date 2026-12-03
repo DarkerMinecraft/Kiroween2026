@@ -148,16 +148,19 @@ const TermsPage = () => (
           these recurring charges.
         </li>
         <li>
-          <strong>Cancel any time</strong> from the dashboard, or by emailing{" "}
-          <LegalMail address={LEGAL_SUPPORT_EMAIL} />. Cancelling stops future charges. Protection
-          continues until the end of the period you already paid for.
+          <strong>Cancel any time</strong> from the Settings page or the dashboard, or by emailing{" "}
+          <LegalMail address={LEGAL_SUPPORT_EMAIL} />. Cancellation takes effect at the end of
+          the billing period you already paid for. We show you that date before you confirm.
+          Protection continues until then, and no further charges are made after it. You can
+          keep the subscription again in Settings any time before that date.
         </li>
         <li>
           <strong>Price changes.</strong> We will email you at least 30 days before a price change
           for an existing plan takes effect. You may cancel before then.
         </li>
         <li>
-          <strong>Refunds.</strong> Except where the law gives you a right to a refund, payments for a period already started are not refundable. If we charged you in
+          <strong>Refunds.</strong> Except where the law gives you a right to a refund, payments for a period already started are not refundable, so cancelling does
+          not refund the remaining days of the current period. If we charged you in
           error, we will refund it.
         </li>
         <li>
@@ -199,7 +202,9 @@ const TermsPage = () => (
 
     <LegalSection id="suspension" title="Suspension and ending your account">
       <LegalP>
-        You can stop using {LEGAL_PRODUCT_NAME} at any time and ask us to delete your account. We
+        You can stop using {LEGAL_PRODUCT_NAME} at any time and delete your account yourself in
+        Settings, or ask us to. Deleting an account cancels its subscriptions right away and
+        gives no refund for the rest of the period. We
         may suspend or end access if you break these terms, if we must by law, if your use risks
         harm to others or to the service, or if we stop offering the service. Where reasonable we
         will warn you first and, if we end the service without cause, refund what you paid for

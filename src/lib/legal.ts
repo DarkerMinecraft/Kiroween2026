@@ -6,7 +6,7 @@
  */
 
 /** Date both documents were last changed (ISO 8601). Bump on every edit. */
-export const LEGAL_LAST_UPDATED = "2026-12-02";
+export const LEGAL_LAST_UPDATED = "2026-12-10";
 
 export const LEGAL_PRODUCT_NAME = "Mabel";
 
@@ -29,6 +29,9 @@ export const LEGAL_VENUE = "the Commonwealth of Virginia";
 
 /** Days a Call_Record is kept when no other window is configured. */
 export const LEGAL_DEFAULT_RETENTION_DAYS = 365;
+
+/** Years billing records (ids, plan, amounts, dates) are kept after account deletion. */
+export const LEGAL_BILLING_RETENTION_YEARS = 7;
 
 /** Days we take to answer a privacy request. */
 export const LEGAL_REQUEST_RESPONSE_DAYS = 30;

@@ -14,6 +14,8 @@ import {
 import { ROLES, type SubscriptionState } from "@/lib/constants";
 import { requireRole } from "@/lib/require-role";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
+import { SettingsLink } from "@/components/dashboard/settings-link";
+import { AcceptanceBanner } from "@/components/dashboard/acceptance-banner";
 
 /**
  * Human-readable labels for each per-member Subscription state. Keyed by the
@@ -148,8 +150,12 @@ const PartnerDashboardPage = async () => {
             Billing and members for your organization.
           </p>
         </div>
-        <SignOutButton />
+        <div className="flex flex-wrap items-center gap-3">
+          <SettingsLink />
+          <SignOutButton />
+        </div>
       </div>
+      <AcceptanceBanner />
       <BillingSummaryCard billing={billing} />
       <MembersCard members={members} />
     </main>

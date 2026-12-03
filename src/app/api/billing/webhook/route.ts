@@ -32,11 +32,12 @@
 
 import Stripe from "stripe";
 
+import { SUBSCRIPTION_STATES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
-import { isForwardingActive } from "@/lib/screening";
+import { regateSeniorForwarding } from "@/lib/screening";
 import { recordPaidCheckout } from "@/lib/billing-seats";
 import { retrievePaidCheckoutSession, subscriptionStateFromStripe } from "@/lib/stripe";
-import type { SubscriptionState } from "@/lib/constants";
+
 
 /** Stripe subscription lifecycle event types this handler reconciles. */
 const SUBSCRIPTION_EVENT_TYPES = new Set<string>([
@@ -67,40 +68,6 @@ interface ReconcileResult {
   /** `true` when the event matched a local Subscription and applied a change. */
   readonly matched: boolean;
 }
-
-/**
- * Re-computes and materializes `SeniorProfile.forwardingActive` for one Senior.
- *
- * Runs inside the provided transaction client so the forwarding projection
- * commits together with the Subscription state change. Reads the Senior's
- * consent and subscription state, routes them through the single forwarding
- * predicate {@link isForwardingActive}, and writes the result.
- */
-const regateSeniorForwarding = async (
-  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
-  seniorId: string,
-): Promise<void> => {
-  const senior = await tx.seniorProfile.findUnique({
-    where: { id: seniorId },
-    select: {
-      consent: { select: { withdrawn: true } },
-      subscription: { select: { state: true } },
-    },
-  });
-  if (!senior) return;
-
-  const hasValidConsent = senior.consent !== null && !senior.consent.withdrawn;
-  const subscriptionState = (senior.subscription?.state ?? null) as
-    | SubscriptionState
-    | null;
-
-  const forwardingActive = isForwardingActive({ hasValidConsent, subscriptionState });
-
-  await tx.seniorProfile.update({
-    where: { id: seniorId },
-    data: { forwardingActive },
-  });
-};
 
 /**
  * Resolves the Senior ids a reconciled Subscription affects.
@@ -136,8 +103,16 @@ const affectedSeniorIds = async (
  */
 const reconcileSubscriptionEvent = async (event: Stripe.Event): Promise<ReconcileResult> => {
   const subscription = event.data.object as Stripe.Subscription;
-  const state = subscriptionStateFromStripe(subscription.status);
-  const quantity = subscription.items.data[0]?.quantity;
+  const isDeleted = event.type === "customer.subscription.deleted";
+  // A deleted subscription is canceled regardless of the status in the payload
+  // (Req 9.5); it no longer has a pending end-of-period cancellation.
+  const state = isDeleted ? SUBSCRIPTION_STATES.canceled : subscriptionStateFromStripe(subscription.status);
+  const firstItem = subscription.items.data[0];
+  const quantity = firstItem?.quantity;
+  // Stripe reports the period end on the first subscription item, in epoch
+  // seconds (Req 9.4).
+  const periodEndSeconds = firstItem?.current_period_end;
+  const cancelAtPeriodEnd = isDeleted ? false : subscription.cancel_at_period_end === true;
 
   return prisma.$transaction(async (tx) => {
     const existing = await tx.subscription.findUnique({
@@ -156,13 +131,15 @@ const reconcileSubscriptionEvent = async (event: Stripe.Event): Promise<Reconcil
       where: { id: existing.id },
       data: {
         state,
+        cancelAtPeriodEnd,
+        ...(typeof periodEndSeconds === "number" ? { periodEndAt: new Date(periodEndSeconds * 1000) } : {}),
         ...(quantity === undefined ? {} : { quantity: Math.max(0, quantity) }),
       },
     });
 
     const seniorIds = await affectedSeniorIds(tx, existing);
     for (const seniorId of seniorIds) {
-      await regateSeniorForwarding(tx, seniorId);
+      await regateSeniorForwarding(seniorId, tx);
     }
 
     await tx.processedWebhookEvent.create({

@@ -86,7 +86,7 @@ export const ConsentSubscriptionControls = ({
           <ConfirmActionButton
             label="Cancel subscription"
             title="Cancel subscription?"
-            description="Call protection stops for this senior when the subscription ends."
+            description="Protection for this senior continues until the end of the current billing period, then stops. You can keep the subscription any time before then from Settings."
             confirmLabel="Cancel subscription"
             action={() => cancelSubscription({ seniorId })}
           />

@@ -38,7 +38,13 @@ const DASHBOARD_PATH_BY_ROLE: Record<string, string> = {
   [ROLES.partner]: "/partner",
 };
 
-const Home = async () => {
+interface HomeProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+const Home = async ({ searchParams }: HomeProps) => {
+  const { accountDeleted } = await searchParams;
+  const showDeleted = accountDeleted === "1";
   const session = await auth.api.getSession({ headers: await headers() });
 
   // Point the signed-in call-to-action at the account's own dashboard. A
@@ -50,6 +56,14 @@ const Home = async () => {
 
   return (
     <>
+      {showDeleted ? (
+        <div
+          role="status"
+          className="border-b border-line bg-sand px-4 py-3 text-center text-sm text-ink"
+        >
+          Your account and its data have been deleted.
+        </div>
+      ) : null}
       <SiteNav dashboardPath={dashboardPath} />
       <main className="flex flex-1 flex-col">
         <HeroSection dashboardPath={dashboardPath} />

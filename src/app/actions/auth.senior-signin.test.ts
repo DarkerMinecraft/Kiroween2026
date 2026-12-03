@@ -13,6 +13,7 @@ const { holder, prismaMock } = vi.hoisted(() => ({
     user: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn() },
     seniorProfile: { create: vi.fn() },
+    acceptanceRecord: { create: vi.fn() },
     $transaction: vi.fn(),
   },
 }));
