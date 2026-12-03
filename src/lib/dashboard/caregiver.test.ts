@@ -45,9 +45,12 @@ vi.mock("@/lib/escalation", () => ({
 }));
 
 // Import after mocks are registered so the loader binds to the mocked modules.
-const { loadLinkedSeniors, loadSeniorDetail, resolveFamilyPlanPriceCents } = await import(
-  "./caregiver"
-);
+const {
+  loadLinkedSeniors,
+  loadSeniorDetail,
+  resolveFamilyPlanPriceCents,
+  resolveProvisioningState,
+} = await import("./caregiver");
 
 const CAREGIVER_USER_ID = "user-caregiver-1";
 const CAREGIVER_PROFILE_ID = "caregiver-profile-1";
@@ -331,5 +334,65 @@ describe("loadSeniorDetail", () => {
     // The denial happens before any Senior data is read — no leak of another
     // user's data (Req 9.4).
     expect(seniorProfile.findUnique).not.toHaveBeenCalled();
+  });
+});
+
+describe("resolveProvisioningState (Req 3.5, 4.7)", () => {
+  const now = new Date("2026-01-01T12:00:00Z");
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const MIN = 60_000;
+
+  it("maps a stale provisioning row to failed", () => {
+    expect(
+      resolveProvisioningState({ provisioningState: "provisioning", updatedAt: ago(6 * MIN) }, now),
+    ).toBe("failed");
+  });
+
+  it("keeps a fresh or exactly-5-minute provisioning row as provisioning", () => {
+    expect(
+      resolveProvisioningState({ provisioningState: "provisioning", updatedAt: ago(MIN) }, now),
+    ).toBe("provisioning");
+    expect(
+      resolveProvisioningState({ provisioningState: "provisioning", updatedAt: ago(5 * MIN) }, now),
+    ).toBe("provisioning");
+  });
+
+  it("never alters active or failed rows, however old", () => {
+    expect(
+      resolveProvisioningState({ provisioningState: "active", updatedAt: ago(60 * MIN) }, now),
+    ).toBe("active");
+    expect(
+      resolveProvisioningState({ provisioningState: "failed", updatedAt: ago(60 * MIN) }, now),
+    ).toBe("failed");
+  });
+
+  it("returns none when there is no row", () => {
+    expect(resolveProvisioningState(null, now)).toBe("none");
+  });
+
+  it("loadSeniorDetail presents a stale provisioning row as failed without writing", async () => {
+    caregiverProfile.findUnique.mockResolvedValue({ contactNumbers: [] });
+    seniorProfile.findUnique.mockResolvedValue({
+      id: SENIOR_ID,
+      user: { name: "Mabel", email: "mabel@example.com" },
+      personalNumber: null,
+      protectionNumber: {
+        provisioningState: "provisioning",
+        e164Number: null,
+        personalNumber: "",
+        updatedAt: new Date(Date.now() - 10 * MIN),
+      },
+      subscription: null,
+      consent: null,
+      partnerMembership: null,
+      knownContacts: [],
+      blockedNumbers: [],
+      callRecords: [],
+    });
+
+    const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
+
+    expect(detail.protectionNumber.provisioningState).toBe("failed");
+    expect(assertCareLink).toHaveBeenCalledWith(CAREGIVER_USER_ID, SENIOR_ID);
   });
 });

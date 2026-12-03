@@ -20,8 +20,10 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { AuthorizationError, assertCareLink } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
+import { PROVISIONING_STATES, isProvisioningStale, type ProvisioningState } from "@/lib/constants";
 import { assignSeatToSenior, findAvailableSeatId } from "@/lib/billing-seats";
 import { startFamilyCheckout } from "@/lib/checkout";
+import { scheduleAutomaticProvisioning } from "@/lib/schedule-provisioning";
 import { createSeniorProfile as createSeniorProfileAction, removeCareLink as removeCareLinkAction } from "@/app/actions/care-links";
 import { savePersonalNumber as savePersonalNumberAction } from "@/app/actions/personal-number";
 import { provisionProtectionNumber as provisionAction, releaseProtectionNumber as releaseAction } from "@/app/actions/provisioning";
@@ -194,7 +196,11 @@ export const addSenior = async (input: {
   if (result.ok) {
     // If a concurrent add took the seat first, the senior still exists but is
     // not subscribed; the dashboard shows Subscribe for them.
-    await assignSeatToSenior(seatId, result.seniorId);
+    const assigned = await assignSeatToSenior(seatId, result.seniorId);
+    // Buy the Protection_Number after the response; the result never depends on it.
+    if (assigned) {
+      scheduleAutomaticProvisioning({ caregiverUserId, seniorId: result.seniorId });
+    }
   }
   return finish(result);
 };
@@ -286,6 +292,32 @@ const requireLink = async (
     }
     throw error;
   }
+};
+
+/**
+ * Read-only poll target for the Dashboard (Req 5.1). Returns the Senior's
+ * provisioning state; a stale `provisioning` row is reported as `failed`
+ * (Req 3.5) without writing to the database.
+ */
+export const getProvisioningState = async (input: {
+  seniorId: string;
+}): Promise<
+  { ok: true; provisioningState: ProvisioningState } | { ok: false; code: "unauthorized" }
+> => {
+  const caregiverUserId = await sessionUserId();
+  if (!caregiverUserId) return { ok: false, code: "unauthorized" };
+  const denied = await requireLink(caregiverUserId, input.seniorId);
+  if (denied) return { ok: false, code: "unauthorized" };
+  const row = await prisma.protectionNumber.findUnique({
+    where: { seniorId: input.seniorId },
+    select: { provisioningState: true, updatedAt: true },
+  });
+  if (!row) return { ok: true, provisioningState: PROVISIONING_STATES.none };
+  const state =
+    row.provisioningState === PROVISIONING_STATES.provisioning && isProvisioningStale(row.updatedAt)
+      ? PROVISIONING_STATES.failed
+      : (row.provisioningState as ProvisioningState);
+  return { ok: true, provisioningState: state };
 };
 
 /** Records the Senior's consent for the Protection_Number on file. */

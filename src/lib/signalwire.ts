@@ -52,8 +52,8 @@ export interface AvailableNumber {
 
 /** Parameters for {@link purchaseNumber}. */
 export interface PurchaseNumberParams {
-  /** Area code to purchase a local number within. */
-  areaCode: string;
+  /** Area code to purchase a local number within. Omit to buy any available number. */
+  areaCode?: string;
 }
 
 /** A provisioned number returned by {@link purchaseNumber}. */
@@ -219,7 +219,8 @@ export const purchaseNumber = async ({
   const operation = "purchaseNumber";
   const config = resolveConfig(operation);
 
-  const query = new URLSearchParams({ areacode: areaCode, max_results: "1" });
+  const query = new URLSearchParams({ max_results: "1" });
+  if (areaCode) query.set("areacode", areaCode);
   const searchBody = (await signalwireFetch(
     operation,
     config,
@@ -232,7 +233,9 @@ export const purchaseNumber = async ({
   if (!number) {
     throw new TelephonyError(
       operation,
-      `No purchasable numbers found for area code ${areaCode}`,
+      areaCode
+        ? `No purchasable numbers found for area code ${areaCode}`
+        : "No purchasable numbers found",
     );
   }
 

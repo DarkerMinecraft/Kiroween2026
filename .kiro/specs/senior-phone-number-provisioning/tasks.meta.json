@@ -1,0 +1,412 @@
+{
+  "pbtResults": {
+    "6.3 Write property test for masking": {
+      "status": "passed",
+      "lastRunTimestamp": 1796261433428
+    }
+  },
+  "executionHistory": {
+    "1.1 Implement `PROVISIONING_STALE_MS` and `isProvisioningStale(updatedAt, now?)`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260450863
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260456798
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260499385
+      }
+    ],
+    "1.2 Write property test for staleness": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260451041
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260503084
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260570677
+      }
+    ],
+    "2.1 Update `src/lib/signalwire.ts`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260451174
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260457342
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260500149
+      }
+    ],
+    "2.2 Write unit tests for `purchaseNumber` without an area code and for `releaseNumber`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260451369
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260503233
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260569251
+      }
+    ],
+    "3.1 Add seat, in-progress and concurrency guards": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260451538
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260503351
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260570444
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260663051
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260877832
+      }
+    ],
+    "3.2 Add the unrestricted-area-code fallback": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260451688
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260572331
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260662885
+      }
+    ],
+    "3.3 Release the number when configuration fails": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260451856
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260878254
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260935436
+      }
+    ],
+    "3.4 Add `scheduleAutomaticProvisioning`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452019
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260935901
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261019141
+      }
+    ],
+    "3.5 Write property tests for guards and idempotence": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452178
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261020884
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261098694
+      }
+    ],
+    "3.6 Write property tests for purchase flow": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452317
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261021456
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261098196
+      }
+    ],
+    "3.7 Write property tests for concurrency and idempotence": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452450
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261100316
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261169912
+      }
+    ],
+    "3.8 Write unit tests for provisioning examples": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452574
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261100867
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261170430
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452705
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261171917
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261214538
+      }
+    ],
+    "5.1 Call `scheduleAutomaticProvisioning` from `addSenior`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260452851
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261215175
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261268003
+      }
+    ],
+    "5.2 Add `getProvisioningState({ seniorId })`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260453027
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261269647
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261338818
+      }
+    ],
+    "5.3 Write property tests for the actions": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260453210
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261340632
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261408719
+      }
+    ],
+    "6.1 Map stale `provisioning` to `failed` in the Dashboard data assembly": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260453343
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261270218
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261338646
+      }
+    ],
+    "6.2 Update `ProtectionNumberControls`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260453494
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261341204
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261408126
+      }
+    ],
+    "6.3 Write property test for masking": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260453738
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261410376
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261477434
+      }
+    ],
+    "6.4 Write component tests for `ProtectionNumberControls`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260453881
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261410993
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261476843
+      }
+    ],
+    "7. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260454100
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261479266
+      },
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261531256
+      }
+    ],
+    "2. Make `purchaseNumber` area code optional": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260569747
+      }
+    ],
+    "1. Add provisioning staleness helper": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796260570838
+      }
+    ],
+    "3. Harden `provisionProtectionNumber`": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261170507
+      }
+    ],
+    "5. Wire the trigger and polling action into the caregiver actions": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261408803
+      }
+    ],
+    "6. Update the Dashboard read path and UI": [
+      {
+        "executionId": "f47515a8-1d52-42a4-9a52-278f560d31a5",
+        "chatSessionId": "sess_1ff531b2-f846-4e75-9fa0-ad444d09f3da",
+        "timestamp": 1796261477514
+      }
+    ]
+  }
+}

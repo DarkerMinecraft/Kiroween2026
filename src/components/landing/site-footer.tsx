@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Wrap } from "@/components/landing/primitives";
 
 /** Footer with LetsHelp attribution and the figures' sources. */
@@ -17,6 +18,14 @@ export const SiteFooter = () => (
           service.
         </span>
       </span>
+      <nav aria-label="Legal" className="flex items-center gap-1">
+        <Link href="/terms" className="inline-flex min-h-11 items-center px-2 text-navy underline">
+          Terms
+        </Link>
+        <Link href="/privacy" className="inline-flex min-h-11 items-center px-2 text-navy underline">
+          Privacy
+        </Link>
+      </nav>
       <span className="font-mono text-xs">Figures: FTC and FBI IC3 reports, 2024.</span>
     </Wrap>
   </footer>

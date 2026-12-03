@@ -39,6 +39,18 @@ const e164Arb = fc.integer({ min: 2_000_000_000, max: 9_999_999_999 }).map((n) =
 const codeArb = fc.integer({ min: 0, max: 999_999 }).map((n) => String(n).padStart(6, "0"));
 
 describe("createPhoneVerification request shape (3.2)", () => {
+  it("sends PRELUDE_BRAND as options.brand and falls back to Mabel when it is invalid", async () => {
+    const send = async (brand: string) => {
+      vi.stubEnv("PRELUDE_BRAND", brand);
+      const fetchFake = makeFetch(async () => jsonResponse(200, { id: "vrf_abc", status: "success" }));
+      await createPhoneVerification("+15555550123", fetchFake);
+      return JSON.parse(fetchFake.mock.calls[0][1]?.body as string).options.brand;
+    };
+    expect(await send("Mabel Care")).toBe("Mabel Care");
+    expect(await send("https://evil.test")).toBe("Mabel");
+    expect(await send("")).toBe("Mabel");
+  });
+
   it("POSTs target and code_size with bearer auth and a timeout signal", async () => {
     const fetchFake = makeFetch(async () => jsonResponse(200, { id: "vrf_abc", status: "success" }));
     const result = await createPhoneVerification("+15555550123", fetchFake);
@@ -55,7 +67,7 @@ describe("createPhoneVerification request shape (3.2)", () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.parse(init?.body as string)).toEqual({
       target: { type: "phone_number", value: "+15555550123" },
-      options: { code_size: 6 },
+      options: { code_size: 6, brand: "Mabel" },
     });
   });
 
@@ -66,6 +78,7 @@ describe("createPhoneVerification request shape (3.2)", () => {
     const body = JSON.parse(fetchFake.mock.calls[0][1]?.body as string);
     expect(body.options).toEqual({
       code_size: 6,
+      brand: "Mabel",
       callback_url: "https://app.example.test/api/webhooks/prelude",
     });
   });

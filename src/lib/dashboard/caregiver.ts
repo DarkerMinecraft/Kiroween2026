@@ -16,6 +16,7 @@ import { assertCareLink } from "@/lib/authz";
 import {
   PROVISIONING_STATES,
   SUBSCRIPTION_STATES,
+  isProvisioningStale,
   type CallDisposition,
   type ProvisioningState,
   type RiskCategory,
@@ -188,6 +189,27 @@ const toProvisioningState = (value: string): ProvisioningState => {
 };
 
 /**
+ * Presents a stored ProtectionNumber state. A `provisioning` row whose
+ * `updatedAt` is stale is shown as `failed` (Req 3.5, 4.7). Read-only: nothing
+ * is written back to the database.
+ */
+export const resolveProvisioningState = (
+  row: { readonly provisioningState: string; readonly updatedAt?: Date | null } | null,
+  now: Date = new Date(),
+): ProvisioningState => {
+  if (!row) return PROVISIONING_STATES.none;
+  const state = toProvisioningState(row.provisioningState);
+  if (
+    state === PROVISIONING_STATES.provisioning &&
+    row.updatedAt &&
+    isProvisioningStale(row.updatedAt, now)
+  ) {
+    return PROVISIONING_STATES.failed;
+  }
+  return state;
+};
+
+/**
  * Narrows a stored `state` string to a {@link SubscriptionState}, or `null`
  * when it is absent or unrecognized.
  */
@@ -293,7 +315,12 @@ export const loadSeniorDetail = async (
       user: { select: { name: true, email: true, username: true } },
       personalNumber: true,
       protectionNumber: {
-        select: { provisioningState: true, e164Number: true, personalNumber: true },
+        select: {
+          provisioningState: true,
+          e164Number: true,
+          personalNumber: true,
+          updatedAt: true,
+        },
       },
       subscription: {
         select: { state: true, monthlyPriceCents: true },
@@ -363,9 +390,7 @@ export const loadSeniorDetail = async (
     throw new Error(`Senior ${seniorId} not found after care-link assertion`);
   }
 
-  const provisioningState = senior.protectionNumber
-    ? toProvisioningState(senior.protectionNumber.provisioningState)
-    : PROVISIONING_STATES.none;
+  const provisioningState = resolveProvisioningState(senior.protectionNumber);
   const hasValidConsent = senior.consent != null && !senior.consent.withdrawn;
   const subscriptionState: SubscriptionStateInput = deriveSubscriptionState({
     subscription: senior.subscription ?? null,
@@ -461,7 +486,7 @@ export const loadLinkedSeniorStatuses = async (
       senior: {
         select: {
           id: true,
-          protectionNumber: { select: { provisioningState: true } },
+          protectionNumber: { select: { provisioningState: true, updatedAt: true } },
           subscription: { select: { state: true, monthlyPriceCents: true } },
           consent: { select: { withdrawn: true } },
           partnerMembership: {
@@ -477,9 +502,7 @@ export const loadLinkedSeniorStatuses = async (
 
   const statuses: Record<string, SeniorStatus> = {};
   for (const { senior } of links) {
-    const provisioningState = senior.protectionNumber
-      ? toProvisioningState(senior.protectionNumber.provisioningState)
-      : PROVISIONING_STATES.none;
+    const provisioningState = resolveProvisioningState(senior.protectionNumber);
     const hasValidConsent = senior.consent != null && !senior.consent.withdrawn;
     const subscriptionState: SubscriptionStateInput = deriveSubscriptionState({
       subscription: senior.subscription ?? null,

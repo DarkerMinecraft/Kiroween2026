@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   getProtectionNumber,
+  getProvisioningState,
   releaseNumber,
   sendTestAlert,
   sendTestCall,
@@ -48,6 +50,27 @@ export const ProtectionNumberControls = ({
   const [areaCode, setAreaCode] = useState("");
   const [copied, setCopied] = useState(false);
   const [testNotice, setTestNotice] = useState<string | null>(null);
+  const [showFull, setShowFull] = useState(false);
+  const router = useRouter();
+
+  const isProvisioning = provisioningState === "provisioning";
+
+  // Poll only while provisioning; the cleanup stops it on state change and unmount.
+  useEffect(() => {
+    if (!isProvisioning) return;
+    const id = setInterval(async () => {
+      try {
+        const result = await getProvisioningState({ seniorId });
+        if (result.ok && result.provisioningState !== "provisioning") {
+          clearInterval(id);
+          router.refresh();
+        }
+      } catch {
+        // Keep polling; a transient failure should not stop the status check.
+      }
+    }, 3000);
+    return () => clearInterval(id);
+  }, [isProvisioning, seniorId, router]);
 
   const isActive = provisioningState === "active" && protectionNumber !== null;
   const isBusy = provision.isPending || provisioningState === "provisioning";
@@ -70,7 +93,17 @@ export const ProtectionNumberControls = ({
         <div className="space-y-2">
           <p className={MONO_LABEL}>Protection number</p>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-mono text-base">{maskPhoneNumber(protectionNumber)}</span>
+            <span className="font-mono text-base">
+              {showFull ? protectionNumber : maskPhoneNumber(protectionNumber)}
+            </span>
+            <Button
+              variant="outline"
+              className={SECONDARY}
+              aria-pressed={showFull}
+              onClick={() => setShowFull((value) => !value)}
+            >
+              {showFull ? "Hide full number" : "Show full number"}
+            </Button>
             <Button variant="outline" className={SECONDARY} onClick={copy}>
               {copied ? "Copied" : "Copy"}
             </Button>
@@ -170,6 +203,11 @@ export const ProtectionNumberControls = ({
       {!hasPersonalNumber ? (
         <p className="text-[13px] text-muted-foreground">
           Save the senior&apos;s personal number first.
+        </p>
+      ) : null}
+      {isProvisioning ? (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          Setting up this senior&apos;s protection number…
         </p>
       ) : null}
       {provisioningState === "failed" && !provision.failure ? (

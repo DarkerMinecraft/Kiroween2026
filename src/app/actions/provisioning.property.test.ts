@@ -44,6 +44,8 @@ vi.mock("@/lib/signalwire", () => ({
 const protectionNumber = {
   findUnique: vi.fn(),
   upsert: vi.fn(),
+  create: vi.fn(),
+  updateMany: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
 };
@@ -53,6 +55,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     protectionNumber,
     seniorProfile,
+    subscription: { findFirst: vi.fn().mockResolvedValue({ id: "seat-1" }) },
     $transaction: vi.fn(),
   },
 }));

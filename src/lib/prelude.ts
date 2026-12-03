@@ -60,6 +60,19 @@ const parseRetryAfter = (header: string | null): number => {
   return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_RETRY_AFTER_SECONDS;
 };
 
+/**
+ * Brand shown in the SMS ("123456 is your verification code for Mabel"). Prelude ignores it
+ * unless brand-per-request is enabled on the account. Override with PRELUDE_BRAND.
+ * Prelude limits it to 30 characters of letters, digits, spaces and ' & - !.
+ */
+const DEFAULT_BRAND = "Mabel";
+const BRAND_PATTERN = /^[A-Za-z0-9 '&!-]{1,30}$/;
+
+const resolveBrand = (): string => {
+  const configured = process.env.PRELUDE_BRAND?.trim();
+  return configured && BRAND_PATTERN.test(configured) ? configured : DEFAULT_BRAND;
+};
+
 const buildCallbackUrl = (): string | undefined => {
   if (!process.env.PRELUDE_WEBHOOK_SECRET) return undefined;
   const base = process.env.APP_BASE_URL;
@@ -75,7 +88,7 @@ export const createPhoneVerification = async (
   const apiKey = process.env.PRELUDE_API_KEY;
   if (!apiKey) return { ok: false, reason: "config_missing", variable: "PRELUDE_API_KEY" };
 
-  const options: Record<string, unknown> = { code_size: 6 };
+  const options: Record<string, unknown> = { code_size: 6, brand: resolveBrand() };
   const callbackUrl = buildCallbackUrl();
   if (callbackUrl) options.callback_url = callbackUrl;
 

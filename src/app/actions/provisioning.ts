@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 /**
  * Protection_Number provisioning Server Actions.
@@ -25,6 +25,8 @@ import { assertCareLink, AuthorizationError } from "@/lib/authz";
 import { normalizeToE164, type DefaultRegion } from "@/lib/phone";
 import {
   PROVISIONING_STATES,
+  SUBSCRIPTION_STATES,
+  isProvisioningStale,
   type ProvisioningState,
 } from "@/lib/constants";
 import { inboundHandlerUrl } from "@/lib/telephony-urls";
@@ -49,6 +51,8 @@ export type ActionErrorCode =
   | "already_active"
   | "invalid_personal_number"
   | "invalid_area_code"
+  | "no_active_seat"
+  | "provisioning_in_progress"
   | "not_provisioned"
   | "telephony_error";
 
@@ -87,6 +91,75 @@ const DEFAULT_AREA_CODE = "415";
 
 /** An area code is exactly three ASCII digits (Req 3.5). */
 const AREA_CODE_PATTERN = /^\d{3}$/;
+
+/** Prisma unique-constraint violation code, raised when two claims race to create the row. */
+const UNIQUE_VIOLATION = "P2002";
+
+const inProgressFailure = (): Extract<ActionResult, { ok: false }> => ({
+  ok: false,
+  code: "provisioning_in_progress",
+  message: "A Protection Number is already being set up for this senior.",
+});
+
+/** True for the "no purchasable numbers" search miss raised by `purchaseNumber`. */
+const isNoPurchasableNumber = (error: unknown): boolean =>
+  error instanceof TelephonyError && /no purchasable number/i.test(error.message);
+
+/**
+ * Buys a number in `areaCode`. If SignalWire has none there, retries exactly
+ * once with no area code restriction (Req 1.6, 2.5). Any other error, and a
+ * failure of the retry itself, propagates to the caller.
+ */
+const purchaseWithFallback = async (areaCode: string) => {
+  try {
+    return await purchaseNumber({ areaCode });
+  } catch (error) {
+    if (!isNoPurchasableNumber(error)) throw error;
+    return await purchaseNumber({});
+  }
+};
+
+/**
+ * Moves the Senior's row to `provisioning`, returning `false` when another call
+ * got there first. A missing row is created (a unique violation means a racing
+ * create won); an existing row is updated only if it still has the state and
+ * `updatedAt` this call observed.
+ */
+const claimProvisioning = async (
+  seniorId: string,
+  existing: { provisioningState: string; updatedAt: Date } | null,
+  personalNumber: string,
+): Promise<boolean> => {
+  if (!existing) {
+    try {
+      await prisma.protectionNumber.create({
+        data: {
+          seniorId,
+          e164Number: `pending:${seniorId}`,
+          personalNumber,
+          provisioningState: PROVISIONING_STATES.provisioning,
+        },
+      });
+      return true;
+    } catch (error) {
+      if ((error as { code?: string } | null)?.code === UNIQUE_VIOLATION) return false;
+      throw error;
+    }
+  }
+  const { count } = await prisma.protectionNumber.updateMany({
+    where: {
+      seniorId,
+      provisioningState: existing.provisioningState,
+      updatedAt: existing.updatedAt,
+    },
+    data: {
+      provisioningState: PROVISIONING_STATES.provisioning,
+      personalNumber,
+      signalwireId: null,
+    },
+  });
+  return count === 1;
+};
 
 const authFailure = (): Extract<ActionResult, { ok: false }> => ({
   ok: false,
@@ -137,7 +210,7 @@ export const provisionProtectionNumber = async (
 
   const existing = await prisma.protectionNumber.findUnique({
     where: { seniorId },
-    select: { provisioningState: true },
+    select: { provisioningState: true, updatedAt: true },
   });
 
   if (existing && existing.provisioningState === PROVISIONING_STATES.active) {
@@ -146,6 +219,16 @@ export const provisionProtectionNumber = async (
       code: "already_active",
       message: "An active Protection Number already exists for this senior.",
     };
+  }
+
+  // A fresh `provisioning` row means another call is buying a number right now.
+  // A stale one is treated like `failed` and can be claimed below.
+  if (
+    existing &&
+    existing.provisioningState === PROVISIONING_STATES.provisioning &&
+    !isProvisioningStale(existing.updatedAt)
+  ) {
+    return inProgressFailure();
   }
 
   // Use the saved Personal_Number unless the caller supplied one (Req 3.2).
@@ -168,10 +251,31 @@ export const provisionProtectionNumber = async (
   }
   const normalizedPersonalNumber = normalized.e164;
 
+  // Only a Senior with a Paid_Seat or an active subscription may get a number.
+  // Checked before the claim so a rejected call leaves no row behind (Req 6.2).
+  const seat = await prisma.subscription.findFirst({
+    where: {
+      seniorId,
+      state: { in: [SUBSCRIPTION_STATES.active, SUBSCRIPTION_STATES.trial] },
+    },
+    select: { id: true },
+  });
+  if (!seat) {
+    return {
+      ok: false,
+      code: "no_active_seat",
+      message: "This senior needs an active plan before a Protection Number can be set up.",
+    };
+  }
+
+  // Atomically claim the row as `provisioning` before touching SignalWire, so
+  // concurrent calls buy at most one number (Req 3.5, 3.6).
+  if (!(await claimProvisioning(seniorId, existing, normalizedPersonalNumber))) {
+    return inProgressFailure();
+  }
+
   try {
-    const purchased = await purchaseNumber({
-      areaCode: trimmedAreaCode || DEFAULT_AREA_CODE,
-    });
+    const purchased = await purchaseWithFallback(trimmedAreaCode || DEFAULT_AREA_CODE);
 
     try {
       await configureInboundHandler(
@@ -179,17 +283,19 @@ export const provisionProtectionNumber = async (
         `Mabel ${purchased.e164}`,
         inboundHandlerUrl(),
       );
-    } catch (error) {
-      // SignalWire rejected the handler update: report it and leave the
-      // provisioning state unchanged (Req 15.4).
-      if (error instanceof TelephonyError) {
-        return {
-          ok: false,
-          code: "telephony_error",
-          message: `Provisioning failed: ${error.message}`,
-        };
+    } catch (configureError) {
+      // Do not keep paying for a number that cannot reach Mabel (Req 2.6). A
+      // release failure is logged without secrets and swallowed so the
+      // original configure error is the one surfaced (Req 2.7).
+      try {
+        await releaseNumber(purchased.signalwireId);
+      } catch (releaseError) {
+        console.error("Failed to release number after configuration failure", {
+          error: releaseError instanceof Error ? releaseError.name : "unknown",
+          status: releaseError instanceof TelephonyError ? releaseError.status : undefined,
+        });
       }
-      throw error;
+      throw configureError;
     }
 
     const record = await prisma.protectionNumber.upsert({
@@ -219,23 +325,25 @@ export const provisionProtectionNumber = async (
       },
     };
   } catch (error) {
-    if (error instanceof TelephonyError) {
-      // Record the failed attempt with NO Personal_Number stored (Req 4.6).
-      await prisma.protectionNumber.upsert({
-        where: { seniorId },
-        create: {
-          seniorId,
-          e164Number: `failed:${seniorId}`,
-          personalNumber: "",
-          provisioningState: PROVISIONING_STATES.failed,
-        },
-        update: {
-          personalNumber: "",
-          signalwireId: null,
-          provisioningState: PROVISIONING_STATES.failed,
-        },
-      });
+    // Never leave the claimed row in `provisioning`; record the failed attempt
+    // with NO Personal_Number stored (Req 4.6).
+    await prisma.protectionNumber.upsert({
+      where: { seniorId },
+      create: {
+        seniorId,
+        e164Number: `failed:${seniorId}`,
+        personalNumber: "",
+        provisioningState: PROVISIONING_STATES.failed,
+      },
+      update: {
+        e164Number: `failed:${seniorId}`,
+        personalNumber: "",
+        signalwireId: null,
+        provisioningState: PROVISIONING_STATES.failed,
+      },
+    });
 
+    if (error instanceof TelephonyError) {
       return {
         ok: false,
         code: "telephony_error",
@@ -306,3 +414,4 @@ export const releaseProtectionNumber = async (
 
   return { ok: true };
 };
+

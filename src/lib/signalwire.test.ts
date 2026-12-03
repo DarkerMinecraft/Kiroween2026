@@ -118,7 +118,7 @@ describe("purchaseNumber", () => {
 
     const [searchUrl] = fetchMock.mock.calls[0];
     expect(searchUrl).toBe(
-      "https://example.signalwire.com/api/relay/rest/phone_numbers/search?areacode=512&max_results=1",
+      "https://example.signalwire.com/api/relay/rest/phone_numbers/search?max_results=1&areacode=512",
     );
 
     const [purchaseUrl, purchaseInit] = fetchMock.mock.calls[1];
@@ -126,6 +126,44 @@ describe("purchaseNumber", () => {
     expect(purchaseInit.method).toBe("POST");
     expect(purchaseInit.headers["Content-Type"]).toBe("application/json");
     expect(JSON.parse(purchaseInit.body)).toEqual({ number: "+15125550123" });
+  });
+
+  it("omits the areacode filter when no area code is supplied (Req 2.1, 2.5)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { data: [{ e164: "+13125550123" }] }))
+      .mockResolvedValueOnce(jsonResponse(201, { id: "pn-any", number: "+13125550123" }));
+
+    const result = await purchaseNumber({});
+
+    expect(result).toEqual({ e164: "+13125550123", signalwireId: "pn-any" });
+
+    const [searchUrl] = fetchMock.mock.calls[0];
+    expect(searchUrl).toBe(
+      "https://example.signalwire.com/api/relay/rest/phone_numbers/search?max_results=1",
+    );
+    expect(new URL(searchUrl).searchParams.has("areacode")).toBe(false);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ number: "+13125550123" });
+  });
+
+  it("omits the areacode filter for an empty area code string (Req 2.5)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { data: [{ e164: "+13125550123" }] }))
+      .mockResolvedValueOnce(jsonResponse(201, { id: "pn-any", number: "+13125550123" }));
+
+    await purchaseNumber({ areaCode: "" });
+
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.has("areacode")).toBe(false);
+  });
+
+  it("throws a TelephonyError without purchasing when an unrestricted search is empty (Req 2.5)", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, { data: [] }));
+
+    await expect(purchaseNumber({})).rejects.toMatchObject({
+      name: "TelephonyError",
+      operation: "purchaseNumber",
+      message: "No purchasable numbers found",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("throws a TelephonyError when the area-code search yields no candidate", async () => {

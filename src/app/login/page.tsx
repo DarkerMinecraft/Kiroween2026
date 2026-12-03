@@ -241,6 +241,19 @@ const LoginForm = () => {
             </p>
           </div>
         )}
+        {isSignUp && (
+          <p className="text-[13px] leading-relaxed text-muted-foreground">
+            By creating an account you agree to the{" "}
+            <Link href="/terms" target="_blank" className="text-navy underline underline-offset-4">
+              Terms of Service
+            </Link>{" "}
+            and acknowledge the{" "}
+            <Link href="/privacy" target="_blank" className="text-navy underline underline-offset-4">
+              Privacy Policy
+            </Link>
+            .
+          </p>
+        )}
         <Button
           onClick={isSignUp ? handleSignUp : handleSignIn}
           disabled={loading}

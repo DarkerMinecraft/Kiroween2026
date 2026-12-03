@@ -40,6 +40,16 @@ export const PROVISIONING_STATES = {
   failed: "failed",
 } as const;
 
+/** A `provisioning` row older than this many milliseconds is treated as failed and retryable. */
+export const PROVISIONING_STALE_MS = 5 * 60 * 1000;
+
+/**
+ * True only when more than {@link PROVISIONING_STALE_MS} has elapsed between
+ * `updatedAt` and `now`. Exactly 5 minutes is not stale.
+ */
+export const isProvisioningStale = (updatedAt: Date, now: Date = new Date()): boolean =>
+  now.getTime() - updatedAt.getTime() > PROVISIONING_STALE_MS;
+
 /** Subscription states mapped from the billing provider's status. */
 export const SUBSCRIPTION_STATES = {
   active: "active",

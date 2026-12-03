@@ -40,12 +40,12 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Log in to ACR
         run: az acr login --name "$REGISTRY"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Build and push
         # NEXT_PUBLIC_* values are inlined at build time, hence the build arg.
         # Layer cache lives in GitHub Actions cache, so unchanged dependency
         # layers are reused between runs.
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true

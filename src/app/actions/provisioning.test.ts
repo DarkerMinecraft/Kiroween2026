@@ -54,8 +54,10 @@ const protectionNumber = {
   create: vi.fn(),
   update: vi.fn(),
   upsert: vi.fn(),
+  updateMany: vi.fn(),
   delete: vi.fn(),
 };
+const subscription = { findFirst: vi.fn() };
 const seniorProfile = { update: vi.fn(), findUnique: vi.fn() };
 // `$transaction` receives an array of prepared Prisma promises; it awaits them
 // all, mirroring the real client's array form used by releaseProtectionNumber.
@@ -65,6 +67,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     protectionNumber,
     seniorProfile,
+    subscription,
     $transaction: (...args: unknown[]) => $transaction(...(args as [unknown[]])),
   },
 }));
@@ -89,6 +92,8 @@ beforeEach(() => {
   protectionNumber.update.mockReset();
   protectionNumber.upsert.mockReset();
   protectionNumber.delete.mockReset();
+  protectionNumber.updateMany.mockReset().mockResolvedValue({ count: 1 });
+  subscription.findFirst.mockReset().mockResolvedValue({ id: "seat-1" });
   seniorProfile.update.mockReset();
   seniorProfile.findUnique.mockReset();
   $transaction.mockClear();
@@ -241,8 +246,80 @@ describe("provisionProtectionNumber", () => {
       code: "telephony_error",
       message: expect.stringContaining("name is required"),
     });
-    expect(protectionNumber.upsert).not.toHaveBeenCalled();
     expect(protectionNumber.update).not.toHaveBeenCalled();
+    // The claimed row is recorded as failed so it does not stay in provisioning.
+    const upsertArg = protectionNumber.upsert.mock.calls[0][0];
+    expect(upsertArg.update.provisioningState).toBe("failed");
+    expect(upsertArg.update.personalNumber).toBe("");
+  });
+
+  it("releases the purchased number exactly once when configuration fails and records failed", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockResolvedValue({ e164: "+14155550123", signalwireId: "pn-abc" });
+    configureInboundHandler.mockRejectedValue(
+      new TelephonyError("configureInboundHandler", "handler rejected", { status: 422 }),
+    );
+    protectionNumber.upsert.mockResolvedValue({});
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+    });
+
+    expect(releaseNumber).toHaveBeenCalledTimes(1);
+    expect(releaseNumber).toHaveBeenCalledWith("pn-abc");
+    expect(result).toMatchObject({
+      ok: false,
+      code: "telephony_error",
+      message: expect.stringContaining("handler rejected"),
+    });
+    const upsertArg = protectionNumber.upsert.mock.calls[0][0];
+    expect(upsertArg.update.provisioningState).toBe("failed");
+    expect(upsertArg.update.personalNumber).toBe("");
+  });
+
+  it("swallows a release failure and surfaces the original configure error", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockResolvedValue({ e164: "+14155550123", signalwireId: "pn-abc" });
+    configureInboundHandler.mockRejectedValue(
+      new TelephonyError("configureInboundHandler", "handler rejected", { status: 422 }),
+    );
+    releaseNumber.mockRejectedValue(new TelephonyError("releaseNumber", "release down", { status: 500 }));
+    protectionNumber.upsert.mockResolvedValue({});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+    });
+
+    expect(releaseNumber).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      ok: false,
+      code: "telephony_error",
+      message: expect.stringContaining("handler rejected"),
+    });
+    expect(result).toMatchObject({ message: expect.not.stringContaining("release down") });
+    expect(protectionNumber.upsert.mock.calls[0][0].update.provisioningState).toBe("failed");
+    expect(consoleError).toHaveBeenCalled();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("shared-secret");
+    consoleError.mockRestore();
+  });
+
+  it("does not release when the purchase itself fails", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockRejectedValue(new TelephonyError("purchaseNumber", "down", { status: 502 }));
+    protectionNumber.upsert.mockResolvedValue({});
+
+    await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+    });
+
+    expect(releaseNumber).not.toHaveBeenCalled();
   });
 
   it("returns an authorization failure when the care-link is absent", async () => {
@@ -257,6 +334,99 @@ describe("provisionProtectionNumber", () => {
     expect(result).toMatchObject({ ok: false, code: "unauthorized" });
     expect(protectionNumber.findUnique).not.toHaveBeenCalled();
     expect(purchaseNumber).not.toHaveBeenCalled();
+  });
+});
+
+describe("provisionProtectionNumber guards", () => {
+  const params = {
+    caregiverUserId: CAREGIVER_ID,
+    seniorId: SENIOR_ID,
+    personalNumber: "+14155559999",
+  };
+
+  it("rejects with no_active_seat before any claim or SignalWire call", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    subscription.findFirst.mockResolvedValue(null);
+
+    const result = await provisionProtectionNumber(params);
+
+    expect(result).toMatchObject({ ok: false, code: "no_active_seat" });
+    expect(protectionNumber.create).not.toHaveBeenCalled();
+    expect(protectionNumber.updateMany).not.toHaveBeenCalled();
+    expect(purchaseNumber).not.toHaveBeenCalled();
+  });
+
+  it("returns provisioning_in_progress for a fresh provisioning row", async () => {
+    protectionNumber.findUnique.mockResolvedValue({
+      provisioningState: "provisioning",
+      updatedAt: new Date(),
+    });
+
+    const result = await provisionProtectionNumber(params);
+
+    expect(result).toMatchObject({ ok: false, code: "provisioning_in_progress" });
+    expect(purchaseNumber).not.toHaveBeenCalled();
+    expect(protectionNumber.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("treats a stale provisioning row like failed and claims it", async () => {
+    protectionNumber.findUnique.mockResolvedValue({
+      provisioningState: "provisioning",
+      updatedAt: new Date(Date.now() - 6 * 60 * 1000),
+    });
+    purchaseNumber.mockResolvedValue({ e164: "+14155550123", signalwireId: "pn-abc" });
+    protectionNumber.upsert.mockResolvedValue({
+      id: "prot-1",
+      e164Number: "+14155550123",
+      provisioningState: "active",
+    });
+
+    const result = await provisionProtectionNumber(params);
+
+    expect(result.ok).toBe(true);
+    expect(protectionNumber.updateMany).toHaveBeenCalledTimes(1);
+    expect(protectionNumber.updateMany.mock.calls[0][0].data.provisioningState).toBe("provisioning");
+    expect(purchaseNumber).toHaveBeenCalledTimes(1);
+  });
+
+  it("buys nothing when the conditional claim loses the race", async () => {
+    protectionNumber.findUnique.mockResolvedValue({
+      provisioningState: "failed",
+      updatedAt: new Date(),
+    });
+    protectionNumber.updateMany.mockResolvedValue({ count: 0 });
+
+    const result = await provisionProtectionNumber(params);
+
+    expect(result).toMatchObject({ ok: false, code: "provisioning_in_progress" });
+    expect(purchaseNumber).not.toHaveBeenCalled();
+  });
+
+  it("buys nothing when a racing create hits the unique constraint", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    protectionNumber.create.mockRejectedValue(Object.assign(new Error("unique"), { code: "P2002" }));
+
+    const result = await provisionProtectionNumber(params);
+
+    expect(result).toMatchObject({ ok: false, code: "provisioning_in_progress" });
+    expect(purchaseNumber).not.toHaveBeenCalled();
+  });
+
+  it("claims the row as provisioning before calling SignalWire", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockImplementation(async () => {
+      expect(protectionNumber.create).toHaveBeenCalledTimes(1);
+      return { e164: "+14155550123", signalwireId: "pn-abc" };
+    });
+    protectionNumber.upsert.mockResolvedValue({
+      id: "prot-1",
+      e164Number: "+14155550123",
+      provisioningState: "active",
+    });
+
+    await provisionProtectionNumber(params);
+
+    expect(protectionNumber.create.mock.calls[0][0].data.provisioningState).toBe("provisioning");
   });
 });
 
@@ -280,6 +450,65 @@ describe("provisionProtectionNumber saved number and area code", () => {
     expect(result.ok).toBe(true);
     expect(purchaseNumber).toHaveBeenCalledWith({ areaCode: "212" });
     expect(protectionNumber.upsert.mock.calls[0][0].create.personalNumber).toBe("+14155558888");
+  });
+
+  it("retries once without an area code when none is purchasable, then succeeds", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber
+      .mockRejectedValueOnce(
+        new TelephonyError("purchaseNumber", "No purchasable numbers found for area code 212"),
+      )
+      .mockResolvedValueOnce({ e164: "+16505550123", signalwireId: "pn-fallback" });
+    protectionNumber.upsert.mockResolvedValue({
+      id: "prot-1",
+      e164Number: "+16505550123",
+      provisioningState: "active",
+    });
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+      areaCode: "212",
+    });
+
+    expect(result.ok).toBe(true);
+    expect(purchaseNumber).toHaveBeenCalledTimes(2);
+    expect(purchaseNumber).toHaveBeenNthCalledWith(1, { areaCode: "212" });
+    expect(purchaseNumber).toHaveBeenNthCalledWith(2, {});
+  });
+
+  it("does not retry a third time when the fallback also finds nothing", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockRejectedValue(
+      new TelephonyError("purchaseNumber", "No purchasable numbers found"),
+    );
+    protectionNumber.upsert.mockResolvedValue({});
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "telephony_error" });
+    expect(purchaseNumber).toHaveBeenCalledTimes(2);
+    expect(purchaseNumber).toHaveBeenNthCalledWith(1, { areaCode: "415" });
+  });
+
+  it("does not retry on other TelephonyErrors", async () => {
+    protectionNumber.findUnique.mockResolvedValue(null);
+    purchaseNumber.mockRejectedValue(new TelephonyError("purchaseNumber", "Trial mode", { status: 403 }));
+    protectionNumber.upsert.mockResolvedValue({});
+
+    const result = await provisionProtectionNumber({
+      caregiverUserId: CAREGIVER_ID,
+      seniorId: SENIOR_ID,
+      personalNumber: "+14155559999",
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "telephony_error" });
+    expect(purchaseNumber).toHaveBeenCalledTimes(1);
   });
 
   it("rejects when no saved Personal_Number exists, before any provider call", async () => {
