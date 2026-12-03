@@ -9,6 +9,7 @@ const numberFindFirst = vi.fn();
 const numberCreate = vi.fn();
 const numberUpdate = vi.fn();
 const numberUpdateMany = vi.fn();
+const linkFindMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => {
   const numbers = {
@@ -18,7 +19,10 @@ vi.mock("@/lib/prisma", () => {
     update: (...a: unknown[]) => numberUpdate(...a),
     updateMany: (...a: unknown[]) => numberUpdateMany(...a),
   };
-  const tx = { caregiverContactNumber: numbers };
+  const tx = {
+    caregiverContactNumber: numbers,
+    careLink: { findMany: (...a: unknown[]) => linkFindMany(...a) },
+  };
   return {
     prisma: {
       caregiverProfile: { findUnique: (...a: unknown[]) => caregiverFindUnique(...a) },
@@ -28,6 +32,11 @@ vi.mock("@/lib/prisma", () => {
   };
 });
 
+const syncFamilyContact = vi.fn();
+vi.mock("@/lib/caregiver-family-contact", () => ({
+  syncCaregiverFamilyContact: (...a: unknown[]) => syncFamilyContact(...a),
+}));
+
 const { saveCaregiverContactNumber, setPrimaryCaregiverContactNumber } = await import(
   "./caregiver-contact-numbers"
 );
@@ -35,6 +44,7 @@ const { saveCaregiverContactNumber, setPrimaryCaregiverContactNumber } = await i
 beforeEach(() => {
   vi.clearAllMocks();
   caregiverFindUnique.mockResolvedValue({ id: "cg-1" });
+  linkFindMany.mockResolvedValue([]);
 });
 
 describe("saveCaregiverContactNumber", () => {
@@ -95,5 +105,40 @@ describe("setPrimaryCaregiverContactNumber", () => {
     expect(result).toMatchObject({ ok: false, code: "not_found" });
     expect(numberUpdateMany).not.toHaveBeenCalled();
     expect(numberUpdate).not.toHaveBeenCalled();
+  });
+});
+
+describe("family-contact sync on primary changes", () => {
+  it("adds the new primary number to every active linked senior only", async () => {
+    numberFindFirst.mockResolvedValue({ id: "num-2" });
+    linkFindMany.mockResolvedValue([{ seniorId: "sen-1" }, { seniorId: "sen-2" }]);
+
+    await setPrimaryCaregiverContactNumber({ caregiverUserId: "user-1", contactNumberId: "num-2" });
+
+    // Inactive links are excluded by the query itself.
+    expect(linkFindMany.mock.calls[0][0].where).toEqual({ caregiverId: "cg-1", active: true });
+    expect(syncFamilyContact.mock.calls.map((c) => c[1])).toEqual([
+      { caregiverId: "cg-1", seniorId: "sen-1" },
+      { caregiverId: "cg-1", seniorId: "sen-2" },
+    ]);
+  });
+
+  it("syncs linked seniors when the first (primary) number is saved", async () => {
+    numberFindMany.mockResolvedValue([]);
+    numberCreate.mockResolvedValue({ id: "num-1" });
+    linkFindMany.mockResolvedValue([{ seniorId: "sen-1" }]);
+
+    await saveCaregiverContactNumber({ caregiverUserId: "user-1", phoneNumber: "(512) 555-0123" });
+
+    expect(syncFamilyContact).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not sync when a non-primary number is saved", async () => {
+    numberFindMany.mockResolvedValue([{ e164Number: "+15125550999" }]);
+    numberCreate.mockResolvedValue({ id: "num-2" });
+
+    await saveCaregiverContactNumber({ caregiverUserId: "user-1", phoneNumber: "(512) 555-0123" });
+
+    expect(syncFamilyContact).not.toHaveBeenCalled();
   });
 });
