@@ -14,6 +14,10 @@ export default defineConfig({
     // comment when they are added later.
     environment: "node",
     globals: true,
+    // Public sign-ups are closed by default in the app (see src/lib/signups.ts).
+    // Tests run with them open so the registration logic stays covered; the
+    // closed path is tested explicitly with `vi.stubEnv`.
+    env: { NEXT_PUBLIC_SIGNUPS_OPEN: "true" },
     include: ["src/**/*.{test,spec}.{ts,tsx}", "scripts/**/*.{test,spec}.ts"],
   },
 });

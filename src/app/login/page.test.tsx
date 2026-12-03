@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button } from "@/components/ui/button";
 import { findAll, findByText } from "@/test/element-tree";
 
@@ -168,5 +168,25 @@ describe("sign-in with a wrong password", () => {
 
     expect(toast.error).toHaveBeenCalledWith("Sign in failed");
     expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+describe("sign-up page while sign-ups are closed", () => {
+  beforeEach(() => vi.stubEnv("NEXT_PUBLIC_SIGNUPS_OPEN", "false"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("shows the sign-in form and a closed notice instead of the sign-up form", () => {
+    const html = renderToStaticMarkup(<LoginPage />);
+    expect(html).toContain("not accepting new accounts");
+    expect(html).not.toContain(">Phone number</label>");
+    expect(html).not.toContain("Create account");
+    expect(html).toContain("Sign in");
+  });
+
+  it("hides the Create an account link on the sign-in page", () => {
+    searchQuery = "";
+    const html = renderToStaticMarkup(<LoginPage />);
+    expect(html).not.toContain("mode=signup");
+    expect(html).not.toContain("not accepting new accounts");
   });
 });

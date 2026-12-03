@@ -39,6 +39,7 @@ import { ACCEPTANCE_DOCUMENT_SET } from "@/lib/legal-version";
 import { logError } from "@/lib/log-redaction";
 import { dashboardPathForRole } from "@/lib/role-routing";
 import { isPlaceholderEmail } from "@/lib/placeholder-email";
+import { SIGNUPS_CLOSED_MESSAGE, signupsOpen } from "@/lib/signups";
 import {
   clearRoleHint,
   getActualRole,
@@ -394,6 +395,10 @@ const createAccountWithoutSession = async (
 export const registerAccount = async (
   input: RegisterAccountInput,
 ): Promise<ActionResult> => {
+  // Public sign-ups can be closed; refuse before any validation or write.
+  if (!signupsOpen())
+    return { ok: false, field: "form", message: SIGNUPS_CLOSED_MESSAGE };
+
   // The role is checked on the server before anything else, so a `senior` or
   // unknown role can never create a row (Property 2).
   const parsedRole = registrableRoleSchema.safeParse(input.role);

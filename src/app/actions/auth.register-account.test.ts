@@ -151,3 +151,25 @@ describe("registerAccount caregiver", () => {
     expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "u_1" } });
   });
 });
+
+describe("registerAccount while sign-ups are closed", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(["false", "", "TRUE", "1"])(
+    "refuses every role before any write when NEXT_PUBLIC_SIGNUPS_OPEN=%j",
+    async (value) => {
+      vi.stubEnv("NEXT_PUBLIC_SIGNUPS_OPEN", value);
+
+      for (const role of ["caregiver", "partner"]) {
+        const result = await registerAccount({ ...base, role });
+        expect(result).toEqual({
+          ok: false,
+          field: "form",
+          message: "We're not accepting new accounts right now.",
+        });
+      }
+      expectNoWrites();
+      expect(prismaMock.user.findFirst).not.toHaveBeenCalled();
+    },
+  );
+});

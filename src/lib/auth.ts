@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { logError } from "@/lib/log-redaction";
 import { renderPasswordSetupEmail } from "@/lib/email-templates/password-setup-email";
+import { signupsOpen } from "@/lib/signups";
 
 /** Password setup and reset links stay valid for 7 days, so a senior has time to open an invite. */
 export const PASSWORD_SETUP_TTL_DAYS = 7;
@@ -30,6 +31,10 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
+    // Blocks Better Auth's public `/api/auth/sign-up/email` endpoint (and
+    // `auth.api.signUpEmail`) while sign-ups are closed. Senior creation uses
+    // the internal adapter, so Caregivers can still add Seniors.
+    disableSignUp: !signupsOpen(),
     resetPasswordTokenExpiresIn: PASSWORD_SETUP_TTL_SECONDS,
     sendResetPassword: async ({ user, url }) => {
       const rendered = renderPasswordSetupEmail({

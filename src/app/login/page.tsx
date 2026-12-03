@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { MabelMark } from "@/components/landing/site-nav";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SIGNUPS_CLOSED_MESSAGE, signupsOpen } from "@/lib/signups";
 
 /**
  * Sign-in / sign-up page (`/login`).
@@ -28,8 +29,11 @@ import { Label } from "@/components/ui/label";
  *
  * The `?mode=signup` search param opens the page in sign-up mode (linked from
  * the home page's "Create an account" call-to-action); any other value opens
- * sign-in mode. Reading search params requires a Suspense boundary, so the
- * form lives in `LoginForm` and the default export wraps it.
+ * sign-in mode. While public sign-ups are closed (see `@/lib/signups`), a
+ * `?mode=signup` visit shows the sign-in form with a "not accepting new
+ * accounts" notice, and the "Create an account" link is hidden. Reading
+ * search params requires a Suspense boundary, so the form lives in
+ * `LoginForm` and the default export wraps it.
  *
  * Next.js requires the page component to be the file's default export, defined
  * as an arrow-function const per the workspace App Router file-convention
@@ -55,7 +59,9 @@ const ROLE_OPTIONS: ReadonlyArray<{ value: AccountRole; label: string }> = [
 /** The sign-in / sign-up form, split out so it can read search params inside Suspense. */
 const LoginForm = () => {
   const searchParams = useSearchParams();
-  const isSignUp = searchParams.get("mode") === "signup";
+  const signUpRequested = searchParams.get("mode") === "signup";
+  const canSignUp = signupsOpen();
+  const isSignUp = canSignUp && signUpRequested;
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -147,6 +153,15 @@ const LoginForm = () => {
           ? "Sign up to start protecting the calls of the people you care for."
           : "Sign in to manage call protection for your seniors."}
       </p>
+
+      {signUpRequested && !canSignUp && (
+        <p
+          role="status"
+          className="mt-6 rounded-xl border border-line bg-card px-4 py-3 text-[15px] leading-relaxed text-body"
+        >
+          {SIGNUPS_CLOSED_MESSAGE} If you already have an account, sign in below.
+        </p>
+      )}
 
       <div className="mt-8 space-y-4 rounded-2xl border border-line bg-card p-5">
         {isSignUp && (
@@ -284,7 +299,7 @@ const LoginForm = () => {
               Sign in
             </Link>
           </>
-        ) : (
+        ) : canSignUp ? (
           <>
             New here?{" "}
             <Link
@@ -294,7 +309,7 @@ const LoginForm = () => {
               Create an account
             </Link>
           </>
-        )}
+        ) : null}
       </p>
     </div>
   );
