@@ -1,6 +1,7 @@
 name: Deploy
-# On every push to main: run the CI checks, then build the image, then migrate
-# the database and roll out the new revision. A failure skips every later job.
+# On every push to main: run the CI checks (lint, test, build in parallel), then
+# build and push the image, then migrate the database and roll out the new
+# revision. A failed stage skips every later stage.
 # Authenticates to Azure with GitHub OIDC (federated credential on the
 # user-assigned managed identity `id-github-deploy`), so no secret is stored in
 # GitHub. Runtime env vars live on the Container App itself

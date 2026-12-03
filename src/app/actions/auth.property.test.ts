@@ -22,12 +22,18 @@ import fc from "fast-check";
 // `resolveRole` performs) are mocked so the pure validation and orchestration
 // logic is observed without IO.
 
-const { authMock, prismaMock } = vi.hoisted(() => {
+const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
+  // Better Auth internal context used by the no-session Senior account path.
+  const ctxMock = {
+    password: { hash: vi.fn() },
+    internalAdapter: { createUser: vi.fn(), linkAccount: vi.fn() },
+  };
   const authMock = {
     api: {
       signUpEmail: vi.fn(),
       getSession: vi.fn(),
     },
+    $context: Promise.resolve(ctxMock),
   };
 
   const prismaMock = {
@@ -51,7 +57,7 @@ const { authMock, prismaMock } = vi.hoisted(() => {
     },
   };
 
-  return { authMock, prismaMock };
+  return { authMock, ctxMock, prismaMock };
 });
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
@@ -142,6 +148,9 @@ beforeEach(() => {
   prismaMock.caregiverProfile.create.mockResolvedValue({ id: "cg_1" });
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
   authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_default" } });
+  ctxMock.password.hash.mockResolvedValue("hashed");
+  ctxMock.internalAdapter.linkAccount.mockResolvedValue({});
+  ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_default" });
 });
 
 afterEach(() => {
@@ -249,18 +258,18 @@ describe("Property 2a: zod boundaries must match the hand-rolled validators (Req
         vi.clearAllMocks();
         prismaMock.user.findUnique.mockResolvedValue(null);
         prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_x" });
-        authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_y" } });
+        ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_y" });
 
         const expected = referenceValidate({ name, email, password });
         const result = await createSeniorProfile({ name, email, password });
 
         if (expected) {
           expect(result).toEqual({ ok: false, field: expected.field, message: expected.message });
-          expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+          expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
           expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
         } else {
           expect(result).toEqual({ ok: true, profileId: "sen_x" });
-          expect(authMock.api.signUpEmail).toHaveBeenCalledTimes(1);
+          expect(ctxMock.internalAdapter.createUser).toHaveBeenCalledTimes(1);
         }
       }),
       { numRuns: 300 },
@@ -396,7 +405,7 @@ describe("Property 2c: exactly-one-profile creation is preserved (Req 3.1, 3.4)"
         vi.clearAllMocks();
         const profileId = `sen_${idSuffix}`;
         prismaMock.user.findUnique.mockResolvedValue(null);
-        authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_sen" } });
+        ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_sen" });
         prismaMock.seniorProfile.create.mockResolvedValue({ id: profileId });
 
         const result = await createSeniorProfile(validInput);
@@ -459,7 +468,7 @@ describe("Property 2d: orphan account rollback on profile-write failure is prese
         const userId = `u_sorphan_${idSuffix}`;
         prismaMock.user.findUnique.mockResolvedValue(null);
         prismaMock.user.delete.mockResolvedValue({});
-        authMock.api.signUpEmail.mockResolvedValue({ user: { id: userId } });
+        ctxMock.internalAdapter.createUser.mockResolvedValue({ id: userId });
         prismaMock.seniorProfile.create.mockRejectedValue(new Error("db down"));
 
         // Post-fix delivery (task 3.3): a typed failure instead of a throw.

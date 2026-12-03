@@ -80,6 +80,62 @@ export const decideProxyRoute = (
   return { type: "next" };
 };
 
+/** Bind-all addresses that must never appear in a redirect URL. */
+const UNROUTABLE_HOSTNAMES: readonly string[] = ["0.0.0.0", "[::]"];
+
+/** First value of a possibly comma-separated forwarded header, trimmed. */
+const firstHeaderValue = (value: string | null): string | null => {
+  const first = value?.split(",")[0]?.trim();
+  return first ? first : null;
+};
+
+/** Parses an origin-like string; null when empty or invalid. */
+const parseOrigin = (value: string | undefined | null): URL | null => {
+  if (!value) return null;
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Origin used as the base for proxy redirects. Precedence:
+ * 1. `x-forwarded-proto` + `x-forwarded-host`
+ * 2. `host` header with the request's own protocol
+ * 3. `BETTER_AUTH_URL` / `APP_BASE_URL`
+ * A bind-all host (`0.0.0.0`, `[::]`) is replaced by the configured base URL
+ * when one exists. Never logs the result.
+ */
+export const resolveRedirectOrigin = (request: NextRequest): string => {
+  const configured =
+    parseOrigin(process.env.BETTER_AUTH_URL) ??
+    parseOrigin(process.env.APP_BASE_URL);
+
+  const forwardedHost = firstHeaderValue(request.headers.get("x-forwarded-host"));
+  const forwardedProto = firstHeaderValue(request.headers.get("x-forwarded-proto"));
+  const hostHeader = firstHeaderValue(request.headers.get("host"));
+  const requestProtocol = request.nextUrl.protocol.replace(/:$/, "");
+
+  let candidate: URL | null = null;
+  if (forwardedHost) {
+    const proto =
+      forwardedProto === "http" || forwardedProto === "https"
+        ? forwardedProto
+        : requestProtocol;
+    candidate = parseOrigin(`${proto}://${forwardedHost}`);
+  }
+  if (!candidate && hostHeader)
+    candidate = parseOrigin(`${requestProtocol}://${hostHeader}`);
+  if (!candidate) candidate = configured;
+  if (!candidate) candidate = parseOrigin(request.url);
+
+  if (candidate && UNROUTABLE_HOSTNAMES.includes(candidate.hostname) && configured)
+    candidate = configured;
+
+  return candidate ? candidate.origin : new URL(request.url).origin;
+};
+
 export const proxy = (request: NextRequest): NextResponse => {
   const { pathname, searchParams } = request.nextUrl;
   // Optimistic check only: presence of the signed session cookie, no DB read.
@@ -89,7 +145,7 @@ export const proxy = (request: NextRequest): NextResponse => {
   const decision = decideProxyRoute(pathname, hasSession, hintRole, searchParams);
   if (decision.type === "next") return NextResponse.next();
 
-  const url = new URL(decision.path, request.url);
+  const url = new URL(decision.path, resolveRedirectOrigin(request));
   for (const [key, value] of Object.entries(decision.search ?? {}))
     url.searchParams.set(key, value);
   return NextResponse.redirect(url);

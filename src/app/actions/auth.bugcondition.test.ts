@@ -5,8 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The sign-up landing test may pass on unfixed code (records the hypothesis).
 // Feature: role-based-auth-routing-fix. All values are fake.
 
-const { authMock, prismaMock, cookieStore } = vi.hoisted(() => ({
-  authMock: { api: { signUpEmail: vi.fn(), getSession: vi.fn() } },
+const { authMock, ctxMock, prismaMock, cookieStore } = vi.hoisted(() => ({
+  // Better Auth internal context used by the no-session Senior account path.
+  ctxMock: {
+    password: { hash: vi.fn() },
+    internalAdapter: { createUser: vi.fn(), linkAccount: vi.fn() },
+  },
+  authMock: { api: { signUpEmail: vi.fn(), getSession: vi.fn() }, $context: null as unknown },
   prismaMock: {
     user: { findUnique: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn(), findUnique: vi.fn() },
@@ -30,6 +35,7 @@ const { authMock, prismaMock, cookieStore } = vi.hoisted(() => ({
   },
 }));
 
+authMock.$context = Promise.resolve(ctxMock);
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("next/headers", () => ({
@@ -45,6 +51,9 @@ beforeEach(() => {
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
   authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_sen" } });
+  ctxMock.password.hash.mockResolvedValue("hashed");
+  ctxMock.internalAdapter.linkAccount.mockResolvedValue({});
+  ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_sen" });
 });
 
 afterEach(() => vi.clearAllMocks());

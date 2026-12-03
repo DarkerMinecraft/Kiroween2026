@@ -93,6 +93,9 @@ export const startFamilyCheckout = async (input: {
     return { ok: true, url: session.url };
   } catch (error) {
     if (error instanceof BillingError) {
+      console.error(
+        `[checkout] ${error.operation} failed${error.code ? ` (${error.code})` : ""}: ${error.message}`,
+      );
       return { ok: false, code: "billing_failed", message: "Could not start checkout. Please try again." };
     }
     throw error;

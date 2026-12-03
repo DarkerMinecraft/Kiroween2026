@@ -326,6 +326,83 @@ const createAccount = async (
   }
 };
 
+/** Detects a database unique-constraint failure and which field it hit. */
+const uniqueViolation = (
+  error: unknown,
+): { field: "email" | "username"; message: string } | null => {
+  if (typeof error !== "object" || error === null) return null;
+  const { code, meta, message } = error as {
+    code?: unknown;
+    meta?: { target?: unknown };
+    message?: unknown;
+  };
+  if (code !== "P2002") return null;
+  const haystack = `${JSON.stringify(meta?.target ?? "")} ${String(message ?? "")}`;
+  return /username/i.test(haystack)
+    ? { field: "username", message: "This username is already taken" }
+    : { field: "email", message: "This email is already registered" };
+};
+
+/**
+ * Creates the Better Auth user and credential account WITHOUT creating a
+ * session or emitting a `Set-Cookie`. Used only by `createSeniorProfile`, so a
+ * Caregiver adding a Senior keeps their own session. It goes through Better
+ * Auth's internal adapter (the same calls `signUpEmail` makes) so the username
+ * plugin's database hook and the password hash format stay identical, which
+ * lets the Senior sign in normally later.
+ *
+ * Error handling matches {@link createAccount}: failures become a typed
+ * `{ ok: false, message }`, never an exception, and never echo the password.
+ */
+const createAccountWithoutSession = async (
+  name: string,
+  email: string,
+  password: string,
+  username?: string,
+): Promise<
+  | { ok: true; userId: string }
+  | { ok: false; message: string; field?: string }
+> => {
+  let createdUserId: string | undefined;
+  try {
+    const ctx = await auth.$context;
+    const hash = await ctx.password.hash(password);
+    const user = await ctx.internalAdapter.createUser(
+      {
+        email,
+        name,
+        emailVerified: false,
+        ...(username === undefined ? {} : { username }),
+      },
+      { method: "email-password" },
+    );
+    if (!user) return { ok: false, message: GENERIC_FAILURE_MESSAGE };
+    createdUserId = user.id;
+    await ctx.internalAdapter.linkAccount({
+      userId: user.id,
+      providerId: "credential",
+      accountId: user.id,
+      password: hash,
+    });
+    return { ok: true, userId: user.id };
+  } catch (error) {
+    // Do not leave a user without its credential account.
+    if (createdUserId !== undefined)
+      await prisma.user.delete({ where: { id: createdUserId } }).catch(() => {});
+
+    const duplicate = uniqueViolation(error);
+    if (duplicate)
+      return { ok: false, message: duplicate.message, field: duplicate.field };
+    if (error instanceof APIError) {
+      const surfaced = error.message || "Unable to create the account";
+      if (surfaced.includes(password))
+        return { ok: false, message: GENERIC_FAILURE_MESSAGE };
+      return { ok: false, message: surfaced };
+    }
+    return { ok: false, message: GENERIC_FAILURE_MESSAGE };
+  }
+};
+
 /**
  * Registers a new Caregiver: validates the submitted details, rejects a
  * duplicate email case-insensitively, delegates account creation to Better
@@ -516,9 +593,19 @@ export const createSeniorProfile = async (
       };
   }
 
-  const account = await createAccount(name, email, password, username);
+  // No session: a Caregiver adding a Senior must keep their own session.
+  const account = await createAccountWithoutSession(
+    name,
+    email,
+    password,
+    username,
+  );
   if (!account.ok)
-    return { ok: false, field: "email", message: account.message };
+    return {
+      ok: false,
+      field: account.field ?? "email",
+      message: account.message,
+    };
 
   const { personalNumber, careLink } = input;
   const profileData =

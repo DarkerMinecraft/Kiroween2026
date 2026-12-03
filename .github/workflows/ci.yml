@@ -1,7 +1,7 @@
 name: CI
 # Quality gate. Runs on pull requests and manual runs, and is called by
 # deploy.yml on every push to main so the deploy is gated by the same checks.
-# Lint, test and build run in sequence, and a failure skips every job after it.
+# Lint, test and build run as parallel jobs.
 on:
   pull_request:
     branches: [main]
@@ -30,7 +30,6 @@ jobs:
       - run: npm run lint
   test:
     name: Test
-    needs: lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +43,6 @@ jobs:
       - run: npm test
   build:
     name: Build
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -55,7 +53,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx prisma generate
       - name: Restore Next.js build cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: .next/cache
           key: nextjs-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'public/**', 'next.config.ts') }}

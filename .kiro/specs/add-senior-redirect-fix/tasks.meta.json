@@ -1,0 +1,158 @@
+{
+  "pbtResults": {
+    "1. Write bug condition exploration test": {
+      "status": "passed",
+      "failingExample": "createSeniorProfile: [{\"name\":\"aaa\",\"username\":\"aaaa\",\"password\":\"0aaaAA0A\"}] -> signUpEmail called once (session + cookie created). proxy: [\"/caregiver\",\"localhost\",1024] -> Location host 0.0.0.0:3000; Host localhost:3000 -> got 0.0.0.0:3000; no Host + BETTER_AUTH_URL -> still 0.0.0.0",
+      "lastRunTimestamp": 1796257093349
+    },
+    "3.4 Verify bug condition exploration test now passes": {
+      "status": "passed",
+      "lastRunTimestamp": 1796257614108
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257038447
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257042773
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257117646
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257038697
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257119277
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257196052
+      }
+    ],
+    "3.1 Create the senior account without a session in `src/app/actions/auth.ts`": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257038846
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257197708
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257535270
+      }
+    ],
+    "3.2 Build proxy redirect URLs from the client host in `src/proxy.ts`": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257038988
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257536914
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257581561
+      }
+    ],
+    "3.3 Verify the caregiver add-senior flow shows the new senior": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257039188
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257583236
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257600600
+      }
+    ],
+    "3.4 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257039401
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257602082
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257617591
+      }
+    ],
+    "3.5 Verify preservation tests still pass": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257039550
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257619104
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257696921
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257039761
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257698619
+      },
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257743700
+      }
+    ],
+    "3. Fix for add-senior session hijack and 0.0.0.0 redirect host": [
+      {
+        "executionId": "0356f055-9442-4cb7-a58d-7279d2561450",
+        "chatSessionId": "sess_6c870a16-41f7-46d6-92a5-4dba69b409e0",
+        "timestamp": 1796257697091
+      }
+    ]
+  }
+}

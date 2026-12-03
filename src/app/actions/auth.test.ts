@@ -10,11 +10,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // validation and orchestration logic can be asserted without IO.
 // Validates: Requirements 1.2, 1.3, 1.5
 
-const { authMock, prismaMock } = vi.hoisted(() => {
+const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
+  // Better Auth internal context used by the no-session Senior account path.
+  const ctxMock = {
+    password: { hash: vi.fn() },
+    internalAdapter: { createUser: vi.fn(), linkAccount: vi.fn() },
+  };
   const authMock = {
     api: {
       signUpEmail: vi.fn(),
     },
+    $context: Promise.resolve(ctxMock),
   };
 
   const prismaMock = {
@@ -33,7 +39,7 @@ const { authMock, prismaMock } = vi.hoisted(() => {
     $transaction: vi.fn(),
   };
 
-  return { authMock, prismaMock };
+  return { authMock, ctxMock, prismaMock };
 });
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
@@ -55,10 +61,15 @@ const validInput = {
 };
 
 /** Makes `signUpEmail` resolve with a Better Auth user carrying `userId`. */
-const resolveSignUp = (userId: string) =>
+const resolveSignUp = (userId: string) => {
   authMock.api.signUpEmail.mockResolvedValue({ user: { id: userId } });
+  // Senior accounts are created through the session-less internal adapter.
+  ctxMock.internalAdapter.createUser.mockResolvedValue({ id: userId });
+};
 
 beforeEach(() => {
+  ctxMock.password.hash.mockResolvedValue("hashed");
+  ctxMock.internalAdapter.linkAccount.mockResolvedValue({});
   // Default: no duplicate email, successful account + profile creation.
   prismaMock.user.findUnique.mockResolvedValue(null);
   prismaMock.user.findFirst.mockResolvedValue(null);

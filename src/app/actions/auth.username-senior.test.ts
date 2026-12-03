@@ -3,8 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Task 3.7: Seniors created with only a username, and the reserved
 // placeholder-email domain. All values are fake.
 
-const { authMock, prismaMock } = vi.hoisted(() => ({
-  authMock: { api: { signUpEmail: vi.fn(), getSession: vi.fn() } },
+const { authMock, ctxMock, prismaMock } = vi.hoisted(() => ({
+  // Better Auth internal context used by the no-session Senior account path.
+  ctxMock: {
+    password: { hash: vi.fn() },
+    internalAdapter: { createUser: vi.fn(), linkAccount: vi.fn() },
+  },
+  authMock: { api: { signUpEmail: vi.fn(), getSession: vi.fn() }, $context: null as unknown },
   prismaMock: {
     user: { findUnique: vi.fn(), delete: vi.fn() },
     caregiverProfile: { create: vi.fn() },
@@ -15,6 +20,7 @@ const { authMock, prismaMock } = vi.hoisted(() => ({
   },
 }));
 
+authMock.$context = Promise.resolve(ctxMock);
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("next/headers", () => ({
@@ -31,6 +37,9 @@ beforeEach(() => {
   prismaMock.user.delete.mockResolvedValue({});
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_1" });
   authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_1" } });
+  ctxMock.password.hash.mockResolvedValue("hashed");
+  ctxMock.internalAdapter.linkAccount.mockResolvedValue({});
+  ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_1" });
 });
 
 afterEach(() => vi.clearAllMocks());
@@ -44,14 +53,15 @@ describe("createSeniorProfile with only a username", () => {
       where: { username: "margaret_h" },
       select: { id: true },
     });
-    expect(authMock.api.signUpEmail).toHaveBeenCalledWith({
-      body: {
+    expect(ctxMock.internalAdapter.createUser).toHaveBeenCalledWith(
+      {
         name: "Margaret",
         email: "margaret_h@senior.mabel.invalid",
-        password: "a-good-password",
+        emailVerified: false,
         username: "margaret_h",
       },
-    });
+      { method: "email-password" },
+    );
     expect(prismaMock.seniorProfile.create).toHaveBeenCalledTimes(1);
   });
 
@@ -63,21 +73,22 @@ describe("createSeniorProfile with only a username", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(authMock.api.signUpEmail).toHaveBeenCalledWith({
-      body: {
+    expect(ctxMock.internalAdapter.createUser).toHaveBeenCalledWith(
+      {
         name: "Margaret",
         email: "margaret@example.com",
-        password: "a-good-password",
+        emailVerified: false,
         username: "margaret_h",
       },
-    });
+      { method: "email-password" },
+    );
   });
 
   it("requires an email or a username, and writes nothing", async () => {
     const result = await createSeniorProfile({ ...base, email: " " });
 
     expect(result).toMatchObject({ ok: false, field: "email" });
-    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
   });
 
   it.each(["ab", "x".repeat(31), "has space", "with@at", "Üser_name"])(
@@ -86,7 +97,7 @@ describe("createSeniorProfile with only a username", () => {
       const result = await createSeniorProfile({ ...base, username });
 
       expect(result).toMatchObject({ ok: false, field: "username" });
-      expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+      expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
       expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
     },
   );
@@ -105,7 +116,7 @@ describe("createSeniorProfile with only a username", () => {
       where: { username: "margaret_h" },
       select: { id: true },
     });
-    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
     expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
   });
 
@@ -116,7 +127,7 @@ describe("createSeniorProfile with only a username", () => {
     });
 
     expect(result).toMatchObject({ ok: false, field: "email" });
-    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
   });
 
   it("removes the orphan account when the profile write fails", async () => {

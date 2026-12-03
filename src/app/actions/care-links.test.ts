@@ -12,11 +12,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // fn with the mock client).
 // Validates: Requirements 2.3
 
-const { authMock, prismaMock } = vi.hoisted(() => {
+const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
+  // Better Auth internal context used by the no-session Senior account path.
+  const ctxMock = {
+    password: { hash: vi.fn() },
+    internalAdapter: { createUser: vi.fn(), linkAccount: vi.fn() },
+  };
   const authMock = {
     api: {
       signUpEmail: vi.fn(),
     },
+    $context: Promise.resolve(ctxMock),
   };
 
   const prismaMock = {
@@ -40,7 +46,7 @@ const { authMock, prismaMock } = vi.hoisted(() => {
     $transaction: vi.fn(async (fn: (tx: typeof prismaMock) => unknown) => fn(prismaMock)),
   };
 
-  return { authMock, prismaMock };
+  return { authMock, ctxMock, prismaMock };
 });
 
 vi.mock("@/lib/auth", () => ({ auth: authMock }));
@@ -65,7 +71,9 @@ beforeEach(() => {
   prismaMock.caregiverProfile.findUnique.mockResolvedValue({ id: "cg_1" });
   prismaMock.user.findUnique.mockResolvedValue(null);
   prismaMock.user.delete.mockResolvedValue({});
-  authMock.api.signUpEmail.mockResolvedValue({ user: { id: "u_sen" } });
+  ctxMock.password.hash.mockResolvedValue("hashed");
+  ctxMock.internalAdapter.linkAccount.mockResolvedValue({});
+  ctxMock.internalAdapter.createUser.mockResolvedValue({ id: "u_sen" });
   prismaMock.seniorProfile.create.mockResolvedValue({ id: "sen_new" });
   prismaMock.seniorProfile.findUnique.mockResolvedValue({ userId: "u_sen" });
   prismaMock.careLink.create.mockResolvedValue({ id: "link_new" });
@@ -88,7 +96,7 @@ describe("createSeniorProfile - active care-link cap boundary (Req 2.3)", () => 
       field: "caregiverUserId",
       message: expect.stringContaining("Maximum"),
     });
-    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
     expect(prismaMock.seniorProfile.create).not.toHaveBeenCalled();
     expect(prismaMock.careLink.create).not.toHaveBeenCalled();
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
@@ -100,7 +108,7 @@ describe("createSeniorProfile - active care-link cap boundary (Req 2.3)", () => 
     const result = await createSeniorProfile({ ...input, personalNumber: "(415) 555-0123" });
 
     expect(result).toEqual({ ok: true, seniorId: "sen_new" });
-    expect(authMock.api.signUpEmail).toHaveBeenCalledTimes(1);
+    expect(ctxMock.internalAdapter.createUser).toHaveBeenCalledTimes(1);
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(prismaMock.seniorProfile.create).toHaveBeenCalledWith({
       data: { userId: "u_sen", personalNumber: "+14155550123" },
@@ -137,7 +145,7 @@ describe("createSeniorProfile - field-named errors and atomicity (Req 1.4, 1.5, 
     const result = await createSeniorProfile({ ...input, personalNumber: "abc" });
 
     expect(result).toMatchObject({ ok: false, field: "personalNumber" });
-    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
     expect(prismaMock.$transaction).not.toHaveBeenCalled();
   });
 
@@ -148,7 +156,7 @@ describe("createSeniorProfile - field-named errors and atomicity (Req 1.4, 1.5, 
     const result = await createSeniorProfile(input);
 
     expect(result).toMatchObject({ ok: false, field: "email" });
-    expect(authMock.api.signUpEmail).not.toHaveBeenCalled();
+    expect(ctxMock.internalAdapter.createUser).not.toHaveBeenCalled();
     expect(prismaMock.careLink.create).not.toHaveBeenCalled();
   });
 
