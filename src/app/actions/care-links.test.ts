@@ -41,6 +41,15 @@ const { authMock, ctxMock, prismaMock } = vi.hoisted(() => {
       count: vi.fn(),
       create: vi.fn(),
     },
+    // The Caregiver has no primary number, so the family-contact sync is a no-op.
+    caregiverContactNumber: {
+      findFirst: vi.fn(async (): Promise<{ e164Number: string } | null> => null),
+    },
+    knownContact: {
+      findUnique: vi.fn(async () => null),
+      findFirst: vi.fn(async () => null),
+      upsert: vi.fn(async () => ({})),
+    },
     // `$transaction(fn)` runs the callback with the same mock client, so the
     // in-transaction re-count and insert hit the shared `careLink` mocks.
     acceptanceRecord: { create: vi.fn() },
@@ -173,5 +182,28 @@ describe("createSeniorProfile - field-named errors and atomicity (Req 1.4, 1.5, 
 
     expect(result.ok).toBe(false);
     expect(prismaMock.user.delete).toHaveBeenCalledWith({ where: { id: "u_sen" } });
+  });
+});
+
+describe("createSeniorProfile - caregiver becomes a family contact", () => {
+  it("adds the caregiver's primary number as a primary family contact in the same transaction", async () => {
+    prismaMock.careLink.count.mockResolvedValue(0);
+    prismaMock.caregiverContactNumber.findFirst.mockResolvedValueOnce({ e164Number: "+15550001001" });
+    prismaMock.caregiverProfile.findUnique.mockResolvedValue({ id: "cg_1", user: { name: "Dana Example" } });
+
+    const result = await createSeniorProfile(input);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(prismaMock.knownContact.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: {
+          seniorId: "sen_new",
+          e164Number: "+15550001001",
+          displayName: "Dana",
+          isFamily: true,
+          isPrimary: true,
+        },
+      }),
+    );
   });
 });

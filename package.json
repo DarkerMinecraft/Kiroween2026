@@ -13,6 +13,7 @@
     "db:migrate": "prisma migrate deploy --config prisma7.config.ts",
     "set-trial": "tsx scripts/set-trial.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
+    "backfill:caregiver-contacts": "tsx scripts/backfill-caregiver-contacts.ts",
     "stripe:setup": "tsx scripts/stripe-setup.ts"
   },
   "dependencies": {
