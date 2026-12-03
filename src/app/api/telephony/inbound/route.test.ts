@@ -129,10 +129,15 @@ describe("POST /api/telephony/inbound", () => {
 
     expect(response.status).toBe(200);
     const doc = await response.json();
-    expect(doc.sections.main).toEqual([
-      { answer: {} },
-      { connect: { to: PERSONAL_NUMBER } },
-    ]);
+    expect(doc.sections.main[0]).toEqual({ answer: {} });
+    expect(doc.sections.main[1].connect).toMatchObject({
+      to: PERSONAL_NUMBER,
+      from: PROTECTION_NUMBER,
+      timeout: 30,
+    });
+    expect(doc.sections.main[1].connect.result.failed[0].transfer.dest).toContain(
+      "/api/telephony/unreachable",
+    );
 
     // A connected Call_Record stamped with the display name is written.
     expect(callRecordCreate).toHaveBeenCalledTimes(1);
@@ -338,6 +343,173 @@ describe("POST /api/telephony/inbound", () => {
     const verbs = doc.sections.main.flatMap((i: Record<string, unknown>) => Object.keys(i));
     expect(verbs).not.toContain("connect");
     expect(callRecordCreate.mock.calls[0][0].data.disposition).toBe("blocked");
+  });
+
+  it("answers 'unavailable' and records senior_no_answer when the Personal_Number is missing", async () => {
+    seniorFindFirst.mockResolvedValue(
+      buildSenior({ protectionNumber: { e164Number: PROTECTION_NUMBER, personalNumber: "" } }),
+    );
+
+    const response = await POST(
+      buildRequest(WEBHOOK_SECRET, {
+        call: { to: PROTECTION_NUMBER, from_number: "+15125558888" },
+      }),
+    );
+
+    const doc = await response.json();
+    const verbs = doc.sections.main.flatMap((i: Record<string, unknown>) => Object.keys(i));
+    expect(verbs).not.toContain("connect");
+    expect(verbs).not.toContain("ai");
+    expect(callRecordCreate).toHaveBeenCalledTimes(1);
+    expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+      callerNumber: "+15125558888",
+      screeningOutcome: "senior_no_answer",
+      disposition: "declined",
+    });
+  });
+
+  it("ends a loop call (caller is the Personal_Number) with one blocked record", async () => {
+    seniorFindFirst.mockResolvedValue(buildSenior());
+
+    const response = await POST(
+      buildRequest(WEBHOOK_SECRET, {
+        call: { to: PROTECTION_NUMBER, from_number: PERSONAL_NUMBER },
+      }),
+    );
+
+    const doc = await response.json();
+    const verbs = doc.sections.main.flatMap((i: Record<string, unknown>) => Object.keys(i));
+    expect(verbs).not.toContain("connect");
+    expect(verbs).not.toContain("ai");
+    expect(callRecordCreate).toHaveBeenCalledTimes(1);
+    expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+      callerNumber: PERSONAL_NUMBER,
+      screeningOutcome: "blocked",
+      disposition: "blocked",
+    });
+  });
+
+  describe("direct dial routing (protection-number-direct-dial)", () => {
+    const verbsOf = (doc: { sections: { main: Record<string, unknown>[] } }) =>
+      doc.sections.main.flatMap((i) => Object.keys(i));
+
+    it("bridges a Saved_Contact with the record-specific unreachable URL and no screener", async () => {
+      callRecordCreate.mockResolvedValue({ id: "cr-42" });
+      seniorFindFirst.mockResolvedValue(
+        buildSenior({ knownContacts: [{ e164Number: KNOWN_CONTACT, displayName: "Daughter" }] }),
+      );
+
+      const response = await POST(
+        buildRequest(WEBHOOK_SECRET, {
+          call: { to: PROTECTION_NUMBER, from_number: "(512) 555-1234" },
+        }),
+      );
+
+      const doc = await response.json();
+      const verbs = verbsOf(doc);
+      expect(verbs).not.toContain("ai");
+      expect(verbs).not.toContain("ai_sidecar");
+      const connect = doc.sections.main.find((i: Record<string, unknown>) => "connect" in i).connect;
+      expect(connect.to).toBe(PERSONAL_NUMBER);
+      const failedUrl = new URL(connect.result.failed[0].transfer.dest);
+      expect(failedUrl.pathname).toBe("/api/telephony/unreachable");
+      expect(failedUrl.searchParams.get("record")).toBe("cr-42");
+      expect(failedUrl.searchParams.get("token")).toBe(WEBHOOK_SECRET);
+      expect(connect.result.default).toEqual([{ hangup: {} }]);
+
+      expect(callRecordCreate).toHaveBeenCalledTimes(1);
+      expect(callRecordCreate.mock.calls[0][0].data.callerNumber).toBe(KNOWN_CONTACT);
+    });
+
+    it("stores the original Caller number, not the Personal_Number, when the Personal_Number is missing", async () => {
+      seniorFindFirst.mockResolvedValue(
+        buildSenior({ protectionNumber: { e164Number: PROTECTION_NUMBER, personalNumber: "" } }),
+      );
+
+      await POST(
+        buildRequest(WEBHOOK_SECRET, {
+          call: { to: PROTECTION_NUMBER, from_number: "(512) 555-8888" },
+        }),
+      );
+
+      expect(callRecordCreate).toHaveBeenCalledTimes(1);
+      const { data } = callRecordCreate.mock.calls[0][0];
+      expect(data.callerNumber).toBe("(512) 555-8888");
+      expect(JSON.stringify(data)).not.toContain(PERSONAL_NUMBER);
+    });
+
+    it("applies a changed Personal_Number to the next call", async () => {
+      const NEW_PERSONAL = "+15125557001";
+      seniorFindFirst
+        .mockResolvedValueOnce(
+          buildSenior({ knownContacts: [{ e164Number: KNOWN_CONTACT, displayName: null }] }),
+        )
+        .mockResolvedValueOnce(
+          buildSenior({
+            knownContacts: [{ e164Number: KNOWN_CONTACT, displayName: null }],
+            protectionNumber: { e164Number: PROTECTION_NUMBER, personalNumber: NEW_PERSONAL },
+          }),
+        );
+      const call = { call: { to: PROTECTION_NUMBER, from_number: KNOWN_CONTACT } };
+
+      const first = await (await POST(buildRequest(WEBHOOK_SECRET, call))).json();
+      const second = await (await POST(buildRequest(WEBHOOK_SECRET, call))).json();
+
+      const dest = (doc: { sections: { main: Record<string, unknown>[] } }) =>
+        (doc.sections.main.find((i) => "connect" in i)!.connect as { to: string }).to;
+      expect(dest(first)).toBe(PERSONAL_NUMBER);
+      expect(dest(second)).toBe(NEW_PERSONAL);
+      expect(seniorFindFirst).toHaveBeenCalledTimes(2);
+      expect(callRecordCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("handles a Forwarded_Call payload exactly like a Direct_Dial_Call", async () => {
+      const direct = { call: { to: PROTECTION_NUMBER, from_number: "+15125558888", call_id: "c1" } };
+      const forwarded = {
+        call: {
+          to: PROTECTION_NUMBER,
+          from_number: "+15125558888",
+          call_id: "c1",
+          direction: "inbound",
+          headers: { "Diversion": "<sip:+15125550101@carrier.example>;reason=unconditional" },
+          vars: { forwarded: "true" },
+        },
+      };
+      seniorFindFirst.mockResolvedValue(buildSenior());
+
+      const directDoc = await (await POST(buildRequest(WEBHOOK_SECRET, direct))).json();
+      const forwardedDoc = await (await POST(buildRequest(WEBHOOK_SECRET, forwarded))).json();
+
+      expect(forwardedDoc).toEqual(directDoc);
+      expect(verbsOf(forwardedDoc)).toContain("ai");
+    });
+
+    it("marks a hidden Caller number as normalizationFailed and screens it as Unknown", async () => {
+      seniorFindFirst.mockResolvedValue(buildSenior());
+
+      const response = await POST(
+        buildRequest(WEBHOOK_SECRET, { call: { to: PROTECTION_NUMBER } }),
+      );
+
+      const doc = await response.json();
+      expect(verbsOf(doc)).toContain("ai");
+      expect(verbsOf(doc)).not.toContain("connect");
+      expect(callRecordCreate).toHaveBeenCalledTimes(1);
+      expect(callRecordCreate.mock.calls[0][0].data).toMatchObject({
+        normalizationFailed: true,
+        disposition: "unscreened",
+      });
+    });
+
+    it("writes no record in the route for a normalized Unknown caller (the report writes it)", async () => {
+      seniorFindFirst.mockResolvedValue(buildSenior());
+
+      await POST(
+        buildRequest(WEBHOOK_SECRET, { call: { to: PROTECTION_NUMBER, from_number: "+15125558888" } }),
+      );
+
+      expect(callRecordCreate).not.toHaveBeenCalled();
+    });
   });
 
   it("returns 400 for a body that is not valid JSON and takes no action (Req 13.9)", async () => {

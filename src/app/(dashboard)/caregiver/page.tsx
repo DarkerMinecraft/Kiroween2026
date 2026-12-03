@@ -29,7 +29,7 @@ import { MabelMark } from "@/components/landing/site-nav";
 import { Lamp } from "@/components/landing/primitives";
 import { countAvailableSeats } from "@/lib/billing-seats";
 import { confirmCheckoutSession } from "@/lib/checkout";
-import { ROLES, SENIOR_STATUSES, type SubscriptionState } from "@/lib/constants";
+import { PROVISIONING_STATES, ROLES, SENIOR_STATUSES, type SubscriptionState } from "@/lib/constants";
 import { requireRole } from "@/lib/require-role";
 import { SignOutButton } from "@/components/dashboard/sign-out-button";
 import {
@@ -236,11 +236,23 @@ const SeniorDetailPanel = ({
           </dd>
         </div>
         <div className="flex items-baseline gap-2">
-          <dt className={MONO_LABEL}>Call forwarding</dt>
+          <dt className={MONO_LABEL}>Call screening</dt>
           <dd>{detail.forwardingActive ? "Active" : "Not active"}</dd>
         </div>
       </dl>
     </div>
+
+    {detail.protectionNumber.provisioningState === PROVISIONING_STATES.active &&
+    !detail.personalNumberUsable ? (
+      <div
+        role="alert"
+        className="rounded-2xl border border-lamp bg-lamp/15 px-5 py-4 text-sm leading-normal text-ink"
+      >
+        Calls to the public number cannot reach{" "}
+        {detail.senior.name ?? detail.senior.contact} until a personal number is
+        saved.
+      </div>
+    ) : null}
 
     {detail.caregiverContactNumbers.length === 0 ? (
       <div
@@ -276,7 +288,7 @@ const SeniorDetailPanel = ({
         </ul>
         {detail.unmetConditions.length > 0 ? (
           <div className="mt-3 rounded-xl bg-sand px-4 py-3 text-sm">
-            <p className="font-semibold">Call forwarding is not active yet</p>
+            <p className="font-semibold">Call screening is not active yet</p>
             <ul className="mt-1 list-disc pl-5 text-body">
               {detail.unmetConditions.map((condition) => (
                 <li key={condition}>{UNMET_LABELS[condition]}</li>

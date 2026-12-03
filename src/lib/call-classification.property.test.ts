@@ -39,7 +39,11 @@ const toEntries = (numbers: readonly string[]) =>
 const swmlFor = (classification: CallerClassification): SwmlDocument => {
   switch (classification.callerClass) {
     case "saved":
-      return buildKnownContactConnectSwml(PERSONAL_NUMBER);
+      return buildKnownContactConnectSwml({
+        personalNumberE164: PERSONAL_NUMBER,
+        callerIdE164: "+15125550100",
+        unreachableUrl: "https://example.invalid/unreachable",
+      });
     case "blocked":
       return buildForwardingInactiveSwml();
     case "unknown":

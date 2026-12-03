@@ -181,6 +181,8 @@ describe("loadSeniorDetail", () => {
     const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
 
     expect(detail.maskedPersonalNumber).toBe("••••0100");
+    // The fictional 555-01xx fixture is not a valid E.164 number.
+    expect(detail.personalNumberUsable).toBe(false);
     expect(detail.protectionNumber.e164Number).toBe("+15555550123");
     expect(detail.forwardingActive).toBe(true);
     expect(detail.unmetConditions).toEqual([]);
@@ -201,6 +203,27 @@ describe("loadSeniorDetail", () => {
     expect(serialized).not.toContain("+1555555");
   });
 
+  it("marks a valid E.164 Personal_Number usable without exposing it (Req 4.3, 8.3)", async () => {
+    caregiverProfile.findUnique.mockResolvedValue({ contactNumbers: [] });
+    seniorProfile.findUnique.mockResolvedValue({
+      id: SENIOR_ID,
+      user: { name: "Mabel", email: "mabel@example.com" },
+      personalNumber: "+14155552671",
+      protectionNumber: null,
+      subscription: null,
+      consent: null,
+      partnerMembership: null,
+      knownContacts: [],
+      blockedNumbers: [],
+      callRecords: [],
+    });
+
+    const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
+
+    expect(detail.personalNumberUsable).toBe(true);
+    expect(JSON.stringify(detail)).not.toContain("4155552671");
+  });
+
   it("reports setup-incomplete state with unmet conditions and no targets for a bare Senior", async () => {
     caregiverProfile.findUnique.mockResolvedValue({ contactNumbers: [] });
     seniorProfile.findUnique.mockResolvedValue({
@@ -219,6 +242,7 @@ describe("loadSeniorDetail", () => {
     const detail = await loadSeniorDetail(CAREGIVER_USER_ID, SENIOR_ID);
 
     expect(detail.maskedPersonalNumber).toBeNull();
+    expect(detail.personalNumberUsable).toBe(false);
     expect(detail.maskedEscalationTarget).toBeNull();
     expect(detail.forwardingActive).toBe(false);
     expect(detail.unmetConditions).toEqual(["consent", "subscription"]);

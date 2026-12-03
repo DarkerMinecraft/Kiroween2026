@@ -246,6 +246,6 @@ export const withdrawConsent = async (
   return {
     ok: true,
     forwardingActive: false,
-    message: "Consent withdrawn. Call forwarding is now inactive.",
+    message: "Consent withdrawn. Calls to the public number are no longer connected to the senior.",
   };
 };

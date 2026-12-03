@@ -5,7 +5,7 @@ import {
   verifySignalwireSignature,
   verifyWebhookToken,
 } from "@/lib/webhook-auth";
-import { classifyCaller, CALLER_CLASSES } from "@/lib/call-classification";
+import { decideInboundRoute, INBOUND_ROUTES } from "@/lib/inbound-routing";
 import { CALL_DISPOSITIONS, CALL_OUTCOMES } from "@/lib/constants";
 import { logError } from "@/lib/log-redaction";
 import type { DefaultRegion } from "@/lib/phone";
@@ -14,10 +14,13 @@ import { deriveSubscriptionState, isForwardingActive } from "@/lib/screening";
 import {
   buildForwardingInactiveSwml,
   buildKnownContactConnectSwml,
+  buildLoopCallSwml,
+  buildSeniorUnavailableSwml,
+  SAVED_CONTACT_CALLER_ID_MODE,
   buildUnknownCallerScreeningSwml,
   type SwmlDocument,
 } from "@/lib/swml";
-import { reportUrl, swaigWebhookUrl } from "@/lib/telephony-urls";
+import { reportUrl, swaigWebhookUrl, unreachableUrl } from "@/lib/telephony-urls";
 
 /**
  * `/api/telephony/inbound` — the SWML entry point SignalWire fetches for every
@@ -194,18 +197,49 @@ const handleInboundCall = async (
   // Classify: Blocked wins over Saved; failed normalization is Unknown (Req 1.5, 1.8).
   const defaultRegion = (process.env.DEFAULT_PHONE_REGION as DefaultRegion) || DEFAULT_REGION_FALLBACK;
   const rawCaller = call.from ?? "";
-  const classification = classifyCaller({
-    rawNumber: rawCaller,
+  const decision = decideInboundRoute({
+    rawCaller,
+    personalNumber: senior.protectionNumber.personalNumber,
+    gateActive: true,
     defaultRegion,
     blockedNumbers: senior.blockedNumbers ?? [],
     savedContacts: senior.knownContacts,
   });
 
-  if (classification.callerClass === CALLER_CLASSES.blocked) {
+  if (decision.route === INBOUND_ROUTES.personalNumberMissing) {
+    // No usable Personal_Number: nobody to dial. Record and tell the caller.
     await prisma.callRecord.create({
       data: {
         seniorId: senior.id,
-        callerNumber: classification.e164,
+        callerNumber: rawCaller,
+        startedAt,
+        endedAt: new Date(),
+        screeningOutcome: CALL_OUTCOMES.seniorNoAnswer,
+        disposition: CALL_DISPOSITIONS.declined,
+      },
+    });
+    return swmlResponse(buildSeniorUnavailableSwml());
+  }
+
+  if (decision.route === INBOUND_ROUTES.loop) {
+    await prisma.callRecord.create({
+      data: {
+        seniorId: senior.id,
+        callerNumber: decision.callerE164,
+        startedAt,
+        endedAt: new Date(),
+        screeningOutcome: CALL_OUTCOMES.blocked,
+        disposition: CALL_OUTCOMES.blocked,
+      },
+    });
+    return swmlResponse(buildLoopCallSwml());
+  }
+
+  if (decision.route === INBOUND_ROUTES.blocked) {
+    await prisma.callRecord.create({
+      data: {
+        seniorId: senior.id,
+        callerNumber: decision.callerE164,
         startedAt,
         endedAt: new Date(),
         screeningOutcome: CALL_OUTCOMES.blocked,
@@ -215,20 +249,35 @@ const handleInboundCall = async (
     return swmlResponse(buildBlockedSwml());
   }
 
-  if (classification.callerClass === CALLER_CLASSES.saved) {
+  if (decision.route === INBOUND_ROUTES.saved) {
     // Saved_Contact => connect straight through (Req 1.2, 1.3).
-    await prisma.callRecord.create({
+    const record = await prisma.callRecord.create({
       data: {
         seniorId: senior.id,
-        callerNumber: classification.e164,
-        knownContactName: classification.match.displayName ?? null,
+        callerNumber: decision.callerE164,
+        knownContactName: decision.contact.displayName ?? null,
         startedAt,
         screeningOutcome: "known_contact",
         disposition: CALL_DISPOSITIONS.connected,
       },
     });
-    return swmlResponse(buildKnownContactConnectSwml(senior.protectionNumber.personalNumber));
+    return swmlResponse(
+      buildKnownContactConnectSwml({
+        personalNumberE164: senior.protectionNumber.personalNumber,
+        callerIdE164:
+          SAVED_CONTACT_CALLER_ID_MODE === "caller"
+            ? decision.callerE164
+            : senior.protectionNumber.e164Number,
+        unreachableUrl: unreachableUrl(record.id),
+      }),
+    );
   }
+
+  if (decision.route !== INBOUND_ROUTES.unknown) {
+    // gate_inactive / senior_unknown cannot occur here; fail safe.
+    return swmlResponse(buildForwardingInactiveSwml());
+  }
+  const classification = decision.classification;
 
   // Unknown caller: hand to the AI screener. The report handler writes the
   // screened Call_Record, so only a normalization failure is recorded here,

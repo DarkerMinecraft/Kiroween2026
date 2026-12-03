@@ -1,0 +1,409 @@
+{
+  "pbtResults": {
+    "4.2 Write property test in `src/app/actions/personal-number.property.test.ts`": {
+      "status": "passed",
+      "lastRunTimestamp": 1796265642710
+    }
+  },
+  "executionHistory": {
+    "1.1 Create `src/lib/inbound-routing.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265163824
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265169464
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265298101
+      }
+    ],
+    "1.2 Write property tests for the routing decision in `src/lib/inbound-routing.property.test.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265163949
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265303409
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265613348
+      }
+    ],
+    "2.1 Change `src/lib/swml.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164061
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265169958
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265298459
+      }
+    ],
+    "2.2 Add `unreachableUrl(callRecordId)` to `src/lib/telephony-urls.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164168
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265170757
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265297201
+      }
+    ],
+    "2.3 Write property tests for the SWML builders in `src/lib/swml-direct-dial.property.test.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164264
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265303668
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265613623
+      }
+    ],
+    "2.4 Write unit tests for the new builders": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164355
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265303893
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265614660
+      }
+    ],
+    "3.1 Change `src/app/api/telephony/inbound/route.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164458
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265304145
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265614260
+      }
+    ],
+    "3.2 Create `src/app/api/telephony/unreachable/route.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164546
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265304702
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265613095
+      }
+    ],
+    "3.3 Extend the inbound route tests (`route.test.ts`)": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164645
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265651138
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265707728
+      }
+    ],
+    "3.4 Write unit tests for the unreachable route": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164735
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265651642
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265707203
+      }
+    ],
+    "4.1 Change `src/app/actions/personal-number.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164839
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265171251
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265298982
+      }
+    ],
+    "4.2 Write property test in `src/app/actions/personal-number.property.test.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265164942
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265619524
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265648928
+      }
+    ],
+    "5. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165156
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265709457
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265754566
+      }
+    ],
+    "6.1 Add `personalNumberUsable` to `SeniorDetail` in `src/lib/dashboard/caregiver.ts`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165313
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265756693
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265817887
+      }
+    ],
+    "6.2 Update `src/app/(dashboard)/caregiver/page.tsx`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165441
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265819652
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265860157
+      }
+    ],
+    "6.3 Update `_components/protection-number-controls.tsx`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165545
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265757484
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265815944
+      }
+    ],
+    "6.4 Update `src/app/(dashboard)/senior/page.tsx`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165652
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265758062
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265815693
+      }
+    ],
+    "6.5 Replace forwarding wording in the privacy page and consent text": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165741
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265758776
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265817271
+      }
+    ],
+    "6.6 Write dashboard and wording tests": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165830
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265860768
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265913670
+      }
+    ],
+    "7.1 Add the real-call items to `docs/live-call-protection-checklist.md`": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265165928
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265759343
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265816519
+      }
+    ],
+    "8. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265166054
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265914423
+      },
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265962007
+      }
+    ],
+    "1. Add the pure inbound routing decision": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265613475
+      }
+    ],
+    "2. Update SWML builders and telephony URLs": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265614773
+      }
+    ],
+    "4. Reject a Personal_Number equal to the Protection_Number": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265649032
+      }
+    ],
+    "3. Wire the inbound route and add the unreachable route": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265707837
+      }
+    ],
+    "7. Extend the Live_Test_Checklist": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265816629
+      }
+    ],
+    "6. Update dashboard and wording": [
+      {
+        "executionId": "b068b31d-6a1d-4c91-a0bc-ea226a1cb84f",
+        "chatSessionId": "sess_afb9472c-78f8-412e-8cac-899872da2ecb",
+        "timestamp": 1796265913811
+      }
+    ]
+  }
+}

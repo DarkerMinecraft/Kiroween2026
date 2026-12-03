@@ -135,8 +135,21 @@ describe("ProtectionNumberControls active state", () => {
     expect(findByText(render(), Button, "Copied")).toBeDefined();
   });
 
-  it("shows call forwarding instructions", () => {
-    expect(textOf(render()).toLowerCase()).toContain("call forwarding");
+  it("labels the number Public number and shows the share guidance", () => {
+    const text = textOf(render());
+    expect(text).toContain("Public number");
+    expect(text).not.toContain("Protection number");
+    expect(text).toContain(
+      "Give this number to family, friends and businesses, and use it on forms and accounts instead of the senior's personal number.",
+    );
+    expect(text).toContain("Calls are screened, then connected to the personal number.");
+  });
+
+  it("tells the caregiver to turn off forwarding to this number", () => {
+    const text = textOf(render());
+    expect(text).toContain("If the personal number still forwards calls to this number, turn that forwarding off.");
+    expect(text).toContain("Otherwise a connected call is sent straight back here.");
+    expect(text.toLowerCase()).not.toContain("turn on call forwarding");
   });
 });
 

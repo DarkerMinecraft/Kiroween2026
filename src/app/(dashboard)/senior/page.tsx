@@ -80,13 +80,19 @@ const ProtectionCard = ({
     <SectionCard title="Your protection" contrast={contrast}>
       <dl className="space-y-3">
         <div>
-          <dt className="text-[0.9em] text-muted-foreground">Call forwarding</dt>
+          <dt className="text-[0.9em] text-muted-foreground">Call screening</dt>
           <dd className="font-semibold">
             {isActive ? "On: your calls are being checked" : "Off"}
           </dd>
         </div>
         <div>
           <dt className="text-[0.9em] text-muted-foreground">Your protection number</dt>
+          <dd className="font-semibold break-all">
+            {protection.protectionNumber ?? "Not set up yet"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-[0.9em] text-muted-foreground">Give this number to others</dt>
           <dd className="font-semibold break-all">
             {protection.protectionNumber ?? "Not set up yet"}
           </dd>

@@ -35,7 +35,7 @@ export interface ProtectionNumberControlsProps {
 /**
  * Get / copy / release the Protection_Number, plus Send test call and Send test
  * alert. The number is shown masked to its last 4 digits; Copy still copies
- * the full number so the Caregiver can set up call forwarding.
+ * the full number so the Caregiver can share it.
  */
 export const ProtectionNumberControls = ({
   seniorId,
@@ -91,7 +91,7 @@ export const ProtectionNumberControls = ({
     return (
       <div className="space-y-4">
         <div className="space-y-2">
-          <p className={MONO_LABEL}>Protection number</p>
+          <p className={MONO_LABEL}>Public number</p>
           <div className="flex flex-wrap items-center gap-3">
             <span className="font-mono text-base">
               {showFull ? protectionNumber : maskPhoneNumber(protectionNumber)}
@@ -109,8 +109,14 @@ export const ProtectionNumberControls = ({
             </Button>
           </div>
           <p className="text-[13px] leading-normal text-muted-foreground">
-            On the senior&apos;s phone, turn on call forwarding to this number so
-            incoming calls are screened first.
+            Give this number to family, friends and businesses, and use it on
+            forms and accounts instead of the senior&apos;s personal number.
+            Calls are screened, then connected to the personal number.
+          </p>
+          <p className="text-[13px] leading-normal text-muted-foreground">
+            If the personal number still forwards calls to this number, turn
+            that forwarding off. Otherwise a connected call is sent straight
+            back here.
           </p>
         </div>
 

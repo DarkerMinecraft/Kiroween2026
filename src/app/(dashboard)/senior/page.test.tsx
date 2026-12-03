@@ -96,6 +96,15 @@ describe("Senior_Dashboard page", () => {
     expect(html).toContain("My settings");
   });
 
+  it("describes call screening and shows the full number to give to others", async () => {
+    const html = await render(baseData());
+    expect(html).toContain("Call screening");
+    expect(html).not.toContain("Call forwarding");
+    expect(html.toLowerCase()).not.toContain("turn on call forwarding");
+    expect(html).toContain("Give this number to others");
+    expect(html).toContain("+15550100001");
+  });
+
   it("applies the display name, text size and contrast preferences", async () => {
     const html = await render(
       baseData({

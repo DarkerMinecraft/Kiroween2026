@@ -16,6 +16,12 @@ describe("legal pages", () => {
     expect(html).not.toContain("GDPR");
   });
 
+  it("describes screening and connecting calls, not forwarding", () => {
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    expect(html).toContain("calls to the public number are no longer connected to");
+    expect(html.toLowerCase()).not.toContain("call forwarding");
+  });
+
   it("renders the terms with consent, cancellation and withdrawal sections", () => {
     const html = renderToStaticMarkup(createElement(TermsPage));
     expect(html).toContain('id="consent"');

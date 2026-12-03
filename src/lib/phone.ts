@@ -41,6 +41,9 @@ export type NormalizeResult = NormalizeSuccess | NormalizeFailure;
  */
 const ALLOWED_PHONE_INPUT = /^\+?[0-9 ()-]+$/;
 
+/** Zero-width, bidi-control, BOM and no-break-space characters pasted with numbers. */
+const INVISIBLE_CHARACTERS = /[\u00A0\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+
 /** A fully normalized E.164 value: a leading plus and 1-15 digits (Req 11.1). */
 const E164_PATTERN = /^\+[1-9][0-9]{0,14}$/;
 
@@ -70,7 +73,9 @@ export const normalizeToE164 = (
 ): NormalizeResult => {
   if (typeof input !== "string") return { ok: false };
 
-  const trimmed = input.trim();
+  // Numbers copied from phones and chat apps often carry invisible direction
+  // marks (e.g. U+202C) or non-breaking spaces; they are not part of the number.
+  const trimmed = input.replace(INVISIBLE_CHARACTERS, "").trim();
   if (trimmed.length === 0) return { ok: false };
   if (!hasOnlyAllowedCharacters(trimmed)) return { ok: false };
   // E.164 allows at most 15 digits.

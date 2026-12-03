@@ -6,6 +6,13 @@ import {
   buildFamilyDialSwml,
   buildForwardingInactiveSwml,
   buildKnownContactConnectSwml,
+  buildLoopCallSwml,
+  buildSeniorUnavailableSwml,
+  LOOP_CALL_NOTICE,
+  SENIOR_UNAVAILABLE_NOTICE,
+  SAVED_CONTACT_CALLER_ID_MODE,
+  SAVED_CONTACT_CONNECT_TIMEOUT_SECONDS,
+  TEST_CALL_MESSAGE,
   buildSeniorDialSwml,
   buildSidecarInstruction,
   buildTestAlertSwml,
@@ -35,26 +42,83 @@ afterEach(() => {
 });
 
 describe("buildKnownContactConnectSwml", () => {
-  it("answers and connects straight through to the Personal_Number (Req 5.4)", () => {
-    const personalNumber = "+15125550123";
-
-    const doc = buildKnownContactConnectSwml(personalNumber);
+  it("answers and connects with a 30 s timeout and an unreachable transfer", () => {
+    const doc = buildKnownContactConnectSwml({
+      personalNumberE164: "+15125550123",
+      callerIdE164: "+15125550100",
+      unreachableUrl: "https://x/unreachable?record=r1",
+    });
 
     expect(doc).toEqual({
       version: SWML_VERSION,
       sections: {
-        main: [{ answer: {} }, { connect: { to: personalNumber } }],
+        main: [
+          { answer: {} },
+          {
+            connect: {
+              to: "+15125550123",
+              from: "+15125550100",
+              timeout: 30,
+              result: {
+                failed: [{ transfer: { dest: "https://x/unreachable?record=r1" } }],
+                default: [{ hangup: {} }],
+              },
+            },
+          },
+        ],
       },
     });
   });
 
-  it("embeds the exact Personal_Number passed in, with no screening step", () => {
-    const doc = buildKnownContactConnectSwml("+441632960111");
+  it("presents the given caller ID for both caller ID modes", () => {
+    const protectionNumber = "+15125550100";
+    const callerNumber = "+15125550199";
+    const connectOf = (callerIdE164: string) =>
+      (
+        buildKnownContactConnectSwml({
+          personalNumberE164: "+15125550123",
+          callerIdE164,
+          unreachableUrl: "https://x/u",
+        }).sections.main[1] as { connect: { from: string } }
+      ).connect;
+
+    expect(connectOf(protectionNumber).from).toBe(protectionNumber);
+    expect(connectOf(callerNumber).from).toBe(callerNumber);
+  });
+
+  it("defaults to the protection_number caller ID mode with a 30 s timeout", () => {
+    expect(SAVED_CONTACT_CALLER_ID_MODE).toBe("protection_number");
+    expect(SAVED_CONTACT_CONNECT_TIMEOUT_SECONDS).toBe(30);
+  });
+
+  it("has no screening or sidecar verb", () => {
+    const doc = buildKnownContactConnectSwml({
+      personalNumberE164: "+441632960111",
+      callerIdE164: "+15125550100",
+      unreachableUrl: "https://x/u",
+    });
 
     const verbs = doc.sections.main.map((instruction) => Object.keys(instruction)[0]);
     expect(verbs).toEqual(["answer", "connect"]);
-    expect(verbs).not.toContain("ai");
-    expect(doc.sections.main[1]).toEqual({ connect: { to: "+441632960111" } });
+  });
+});
+
+describe("notice documents", () => {
+  it("builds the senior-unavailable and loop-call notices", () => {
+    expect(buildSeniorUnavailableSwml().sections.main).toEqual([
+      { answer: {} },
+      { play: { url: `say:${SENIOR_UNAVAILABLE_NOTICE}` } },
+      { hangup: {} },
+    ]);
+    expect(buildLoopCallSwml().sections.main).toEqual([
+      { answer: {} },
+      { play: { url: `say:${LOOP_CALL_NOTICE}` } },
+      { hangup: {} },
+    ]);
+    expect(SENIOR_UNAVAILABLE_NOTICE).toBe(
+      "The person you are calling is not available right now. Please try again later.",
+    );
+    expect(LOOP_CALL_NOTICE).toBe("This number cannot be called from the phone it connects to.");
   });
 });
 
@@ -331,7 +395,11 @@ describe("join_conference status callbacks", () => {
       buildSeniorDialSwml("op-1"),
       buildFamilyDialSwml("op-1", "Hi"),
       buildAlertCallSwml({ seniorName: "R", redFlagSentence: "x", alertJoinUrl: "https://x/a" }),
-      buildKnownContactConnectSwml("+15125550123"),
+      buildKnownContactConnectSwml({
+        personalNumberE164: "+15125550123",
+        callerIdE164: "+15125550100",
+        unreachableUrl: "https://x/u",
+      }),
       buildForwardingInactiveSwml(),
       buildUnknownCallerScreeningSwml({ postPromptUrl: "https://x/r", connectCallUrl: "https://x/c" }),
     ];
@@ -353,6 +421,11 @@ describe("test message builders", () => {
     expect(doc.version).toBe(SWML_VERSION);
     expect(verbsOf(doc)).toEqual(["answer", "play", "hangup"]);
     expect(JSON.stringify(doc)).toContain("test call");
+  });
+
+  it("TEST_CALL_MESSAGE says calls are screened, not forwarded", () => {
+    expect(TEST_CALL_MESSAGE).toContain("screened");
+    expect(TEST_CALL_MESSAGE.toLowerCase()).not.toContain("forwarded");
   });
 
   it("buildTestAlertSwml never offers to join a call or collects a digit", () => {

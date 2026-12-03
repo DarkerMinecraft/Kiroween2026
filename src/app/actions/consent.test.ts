@@ -128,7 +128,8 @@ describe("withdrawConsent - deactivates forwarding (Req 3.5)", () => {
     expect(result).toEqual({
       ok: true,
       forwardingActive: false,
-      message: expect.stringContaining("inactive"),
+      message:
+        "Consent withdrawn. Calls to the public number are no longer connected to the senior.",
     });
 
     // The consent row is flipped to withdrawn.

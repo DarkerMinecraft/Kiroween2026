@@ -74,6 +74,19 @@ export const savePersonalNumber = async (
     };
   }
 
+  // A forwarding target equal to the protection number would loop calls (Req 4.4, 4.5).
+  const protection = await prisma.protectionNumber.findUnique({
+    where: { seniorId },
+    select: { e164Number: true },
+  });
+  if (protection && protection.e164Number === normalized.e164) {
+    return {
+      ok: false,
+      code: "invalid_personal_number",
+      message: "The personal number cannot be the protection number.",
+    };
+  }
+
   await prisma.$transaction(async (tx) => {
     await tx.seniorProfile.update({
       where: { id: seniorId },

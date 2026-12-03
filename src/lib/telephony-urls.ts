@@ -55,3 +55,10 @@ export const alertJoinUrl = (sessionId: string): string =>
 /** Screener `post_prompt_url` (Webhook_Token protected) with the Senior id and optional call id. */
 export const reportUrl = (seniorId: string, callId?: string | null): string =>
   tokenUrl("/api/telephony/report", { senior: seniorId, ...(callId ? { call: callId } : {}) });
+
+/**
+ * Unreachable_Handler URL the direct-dial `<Dial action>` posts to when the Senior
+ * does not answer (Webhook_Token protected). The record id identifies the Call_Record.
+ */
+export const unreachableUrl = (callRecordId: string): string =>
+  tokenUrl("/api/telephony/unreachable", { record: callRecordId });

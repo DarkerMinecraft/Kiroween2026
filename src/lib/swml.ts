@@ -121,14 +121,76 @@ const screenerFunctions = (connectCallUrl: string) => [
 /** Spoken notice played when forwarding is inactive for the Senior. */
 const FORWARDING_INACTIVE_NOTICE = "say:This number is not accepting calls right now.";
 
+/** Spoken when the Senior cannot be reached or has no usable Personal_Number. */
+export const SENIOR_UNAVAILABLE_NOTICE =
+  "The person you are calling is not available right now. Please try again later.";
+
+/** Spoken when the Caller is the Personal_Number the Protection_Number connects to. */
+export const LOOP_CALL_NOTICE = "This number cannot be called from the phone it connects to.";
+
+/** Seconds the Saved_Contact bridge rings before it counts as unreachable. */
+export const SAVED_CONTACT_CONNECT_TIMEOUT_SECONDS = 30;
+
 /**
- * Known-contact bypass: answer and connect straight through to the Senior's
- * Personal_Number with no screening (Req 5.4).
+ * Which caller ID the Saved_Contact leg presents. `protection_number` is the
+ * safe default; `caller` shows the Caller's own number, to be enabled only after
+ * a live call shows it is accepted (Req 2.5).
  */
-export const buildKnownContactConnectSwml = (personalNumberE164: string): SwmlDocument => ({
+export type SavedContactCallerIdMode = "protection_number" | "caller";
+
+export const SAVED_CONTACT_CALLER_ID_MODE: SavedContactCallerIdMode = "protection_number";
+
+/** Inputs for the Saved_Contact bridge document. */
+export interface KnownContactConnectInput {
+  readonly personalNumberE164: string;
+  /** Caller ID chosen by the route per {@link SAVED_CONTACT_CALLER_ID_MODE}. */
+  readonly callerIdE164: string;
+  /** Token URL (with the CallRecord id) the call transfers to when the bridge fails. */
+  readonly unreachableUrl: string;
+}
+
+/**
+ * Saved_Contact bridge: answer and connect to the Senior's Personal_Number with
+ * no screening, bounded to 30 seconds. A failed bridge transfers to
+ * `unreachableUrl`; otherwise the call hangs up when the bridge ends.
+ */
+export const buildKnownContactConnectSwml = ({
+  personalNumberE164,
+  callerIdE164,
+  unreachableUrl,
+}: KnownContactConnectInput): SwmlDocument => ({
   version: SWML_VERSION,
   sections: {
-    main: [{ answer: {} }, { connect: { to: personalNumberE164 } }],
+    main: [
+      { answer: {} },
+      {
+        connect: {
+          to: personalNumberE164,
+          from: callerIdE164,
+          timeout: SAVED_CONTACT_CONNECT_TIMEOUT_SECONDS,
+          result: {
+            failed: [{ transfer: { dest: unreachableUrl } }],
+            default: [{ hangup: {} }],
+          },
+        },
+      },
+    ],
+  },
+});
+
+/** Answer, say the not-available notice, hang up. */
+export const buildSeniorUnavailableSwml = (): SwmlDocument => ({
+  version: SWML_VERSION,
+  sections: {
+    main: [{ answer: {} }, { play: { url: `say:${SENIOR_UNAVAILABLE_NOTICE}` } }, { hangup: {} }],
+  },
+});
+
+/** Answer, say the loop-call notice, hang up. */
+export const buildLoopCallSwml = (): SwmlDocument => ({
+  version: SWML_VERSION,
+  sections: {
+    main: [{ answer: {} }, { play: { url: `say:${LOOP_CALL_NOTICE}` } }, { hangup: {} }],
   },
 });
 
@@ -426,7 +488,7 @@ export const buildAlertCallSwml = ({
 
 /** Spoken on a caregiver-triggered test call (Req 4.4). */
 export const TEST_CALL_MESSAGE =
-  "This is a test call from the Operator. Your protection is set up and calls to your protected number are being forwarded to you. No action is needed.";
+  "This is a test call from the Operator. Your protection is set up and calls to your public number are screened and then connected to you. No action is needed.";
 
 /** Spoken on a caregiver-triggered test alert (Req 7.6). Never offers to join a call. */
 export const TEST_ALERT_MESSAGE =

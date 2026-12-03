@@ -71,8 +71,8 @@ const PrivacyPage = () => (
       </LegalP>
       <LegalP>
         <strong>Seniors.</strong> Name or display name, username, the personal phone number calls
-        are forwarded to, the {LEGAL_PRODUCT_NAME} protection number we assign, display
-        preferences, the record of the senior&rsquo;s consent to call forwarding and its date, and
+        are connected to, the {LEGAL_PRODUCT_NAME} protection number we assign, display
+        preferences, the record of the senior&rsquo;s consent to call screening and its date, and
         the numbers on the senior&rsquo;s saved-contact and blocked lists, including any names the
         senior or caregiver typed in.
       </LegalP>
@@ -122,13 +122,14 @@ const PrivacyPage = () => (
       <LegalList>
         <li>
           <strong>To provide the service you asked for:</strong> create and secure accounts,
-          assign and forward protection numbers, show call history, charge for plans, and send
+          assign protection numbers and connect calls to seniors, show call history, charge for plans, and send
           service messages.
         </li>
         <li>
-          <strong>Call forwarding and analysis for the senior:</strong> the senior consents when
-          call forwarding is switched on. Consent can be withdrawn at any time in the dashboard
-          or by contacting us, which stops forwarding. It does not affect past processing.
+          <strong>Call screening and analysis for the senior:</strong> the senior consents when
+          call screening is switched on. Consent can be withdrawn at any time in the dashboard
+          or by contacting us, after which calls to the public number are no longer connected to
+          the senior. It does not affect past processing.
         </li>
         <li>
           <strong>Protecting seniors from fraud:</strong> handling the numbers and call content of

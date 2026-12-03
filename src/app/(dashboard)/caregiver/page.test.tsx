@@ -88,6 +88,7 @@ const makeDetail = (overrides: Partial<SeniorDetail> = {}): SeniorDetail => ({
   },
   subscription: { state: "active", monthlyPriceCents: 2900 },
   maskedPersonalNumber: "***-***-0100",
+  personalNumberUsable: true,
   forwardingActive: true,
   unmetConditions: [],
   checklist: [
@@ -195,6 +196,44 @@ describe("Caregiver_Dashboard page", () => {
     expect(html).toContain("Record the senior&#x27;s consent");
     expect(html).toContain("Save your own contact number");
     expect(html).toContain("Fake Senior");
+  });
+
+  it("warns when the Protection_Number is active but no usable personal number is saved", async () => {
+    const html = await render({
+      seniors: [senior],
+      detail: makeDetail({ personalNumberUsable: false }),
+    });
+    expect(html).toContain("cannot reach");
+    expect(html).toContain("until a personal number is saved.");
+    expect(html).toContain("Call screening");
+  });
+
+  it("does not warn about a missing personal number when it is usable", async () => {
+    const html = await render({ seniors: [senior], detail: makeDetail({ personalNumberUsable: true }) });
+    expect(html).not.toContain("until a personal number is saved.");
+  });
+
+  it.each([PROVISIONING_STATES.none, PROVISIONING_STATES.provisioning, PROVISIONING_STATES.failed])(
+    "does not warn about a missing personal number while the protection number is %s",
+    async (provisioningState) => {
+      const html = await render({
+        seniors: [senior],
+        detail: makeDetail({
+          personalNumberUsable: false,
+          protectionNumber: { provisioningState, e164Number: null },
+        }),
+      });
+      expect(html).not.toContain("until a personal number is saved.");
+    },
+  );
+
+  it("no longer describes call forwarding as something to turn on", async () => {
+    for (const forwardingActive of [true, false]) {
+      const html = await render({ seniors: [senior], detail: makeDetail({ forwardingActive }) });
+      expect(html.toLowerCase()).not.toContain("turn on call forwarding");
+      expect(html).not.toContain("Call forwarding");
+      expect(html).toContain("Call screening");
+    }
   });
 
   it("shows the warning banner when the caregiver has no contact numbers", async () => {

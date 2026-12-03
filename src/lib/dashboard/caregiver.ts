@@ -25,6 +25,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { isPlaceholderEmail } from "@/lib/placeholder-email";
 import { loadEscalationTarget } from "@/lib/escalation";
+import { isUsablePersonalNumber } from "@/lib/inbound-routing";
 import {
   deriveSubscriptionState,
   isForwardingActive,
@@ -162,6 +163,8 @@ export interface SeniorDetail {
   readonly subscription: SubscriptionView;
   /** Masked Personal_Number, or `null` when none is saved. */
   readonly maskedPersonalNumber: string | null;
+  /** True when the stored Personal_Number is a valid, plus-prefixed E.164 number. */
+  readonly personalNumberUsable: boolean;
   /** Whether the Forwarding_Gate is currently open for this Senior. */
   readonly forwardingActive: boolean;
   /** Forwarding_Gate conditions that are not met (empty when active). */
@@ -411,6 +414,7 @@ export const loadSeniorDetail = async (
       contact: contactFor(senior.user.email, senior.user.username),
     },
     maskedPersonalNumber: personalNumber ? maskPhoneNumber(personalNumber) : null,
+    personalNumberUsable: isUsablePersonalNumber(personalNumber),
     forwardingActive,
     unmetConditions: deriveUnmetConditions(hasValidConsent, subscriptionState),
     checklist: deriveSetupChecklist({
