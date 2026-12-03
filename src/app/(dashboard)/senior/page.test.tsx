@@ -1,4 +1,4 @@
-﻿import type { ReactElement } from "react";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CONTRAST_MODES, FORWARDING_STATES, ROLES, TEXT_SIZES } from "@/lib/constants";
@@ -26,6 +26,20 @@ vi.mock("@/lib/authz", () => ({
 }));
 vi.mock("@/lib/dashboard/senior-home", () => ({
   loadSeniorHome: (...args: unknown[]) => loadSeniorHome(...args),
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    user: {
+      findUnique: async () => ({
+        email: "fake@example.com",
+        verificationPhoneNumber: "+15550100004",
+        phoneVerified: true,
+      }),
+    },
+  },
+}));
+vi.mock("./account-card", () => ({
+  AccountCard: () => <div data-testid="account-card" />,
 }));
 vi.mock("./blocked-numbers-card", () => ({
   BlockedNumbersCard: () => <div data-testid="blocked-numbers-card" />,
